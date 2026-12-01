@@ -40,6 +40,10 @@ everyday markup and measuring tools, plus in-place edits of the drawing's own te
   clockwise; saved into the PDF.
 - **Select text** – drag a box around text, Ctrl+C copies it.
 - **Snapshot** – drag a box to copy that area (with any markups) to the clipboard as an image.
+- **Themes and PDF colours** – the half-circle button on the toolbar: app theme (match Windows,
+  light, dark, warm, high contrast) and PDF colours (normal, inverted white-on-black, dark grey,
+  warm paper). Ctrl+I toggles inverted. Only the drawing is recoloured; markups keep their colours.
+- **Tabs** – open files are tabs along the top of the window; drag them to reorder.
 - **Edit text** – change the drawing's own text (not a markup on top): pick the Edit text tool (D),
   click a line of text, type, Enter (Esc cancels; clear it to delete the text). The change is
   previewed and written into the PDF on Save. In the file, only the instruction that drew that
@@ -81,6 +85,8 @@ everyday markup and measuring tools, plus in-place edits of the drawing's own te
 | Esc / hold Space | Finish or cancel, back to Pan / pan with any tool |
 | Ctrl+C | Copy selected text |
 | Ctrl+W / Ctrl+Tab | Close tab / next tab |
+| Ctrl+Shift+PgUp / PgDn, or drag a tab | Move the tab left / right |
+| Ctrl+I | Invert PDF colours (white on black) |
 | Ctrl+F, Enter / Shift+Enter, F3 | Search, next / previous hit |
 | Ctrl+E | Extract sheets |
 | Ctrl + / − / 0 / 1 | Zoom in / out / fit width / 100 % |

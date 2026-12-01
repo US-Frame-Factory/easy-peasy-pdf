@@ -7,31 +7,32 @@
     <link rel="stylesheet" href="/src/styles.css" />
   </head>
   <body>
+    <nav id="tabs" aria-label="Open files"></nav>
     <header id="toolbar">
-      <button id="btn-open" title="Open PDFs (Ctrl+O)">Open…</button>
-      <button id="btn-save" class="primary" title="Save markups into the PDF (Ctrl+S) · Ctrl+Shift+S = Save As">Save</button>
-      <button id="btn-undo" class="icon" title="Undo (Ctrl+Z)">↶</button>
-      <button id="btn-redo" class="icon" title="Redo (Ctrl+Y)">↷</button>
+      <button id="btn-open" class="ib" title="Open PDFs (Ctrl+O)" aria-label="Open"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v1H3z"/><path d="M3 10h18l-2 9H5z"/></svg></button>
+      <button id="btn-save" class="primary" title="Save markups and edits into the PDF (Ctrl+S) · Ctrl+Shift+S = Save As">Save</button>
+      <button id="btn-undo" class="ib" title="Undo (Ctrl+Z)" aria-label="Undo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14L4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></svg></button>
+      <button id="btn-redo" class="ib" title="Redo (Ctrl+Y)" aria-label="Redo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 14l5-5-5-5"/><path d="M20 9H9a5 5 0 0 0 0 10h3"/></svg></button>
       <span class="sep"></span>
       <div class="seg" id="view-modes">
-        <button data-mode="scroll" title="Continuous scroll">Scroll</button>
-        <button data-mode="two" title="Two pages side by side">Two-up</button>
-        <button data-mode="grid" title="Thumbnail grid (click / Ctrl / Shift to select)">Grid</button>
+        <button data-mode="scroll" class="ib" title="Continuous scroll" aria-label="Continuous scroll"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="3" width="12" height="8" rx="1"/><rect x="6" y="13" width="12" height="8" rx="1"/></svg></button>
+        <button data-mode="two" class="ib" title="Two pages side by side" aria-label="Two-up"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="8" height="14" rx="1"/><rect x="13" y="5" width="8" height="14" rx="1"/></svg></button>
+        <button data-mode="grid" class="ib" title="Grid of all sheets (click / Ctrl / Shift to select)" aria-label="Grid"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="7" height="7" rx="1"/><rect x="13" y="4" width="7" height="7" rx="1"/><rect x="4" y="13" width="7" height="7" rx="1"/><rect x="13" y="13" width="7" height="7" rx="1"/></svg></button>
       </div>
       <span class="sep"></span>
-      <button id="btn-zoom-out" class="icon" title="Zoom out (Ctrl -)">−</button>
+      <button id="btn-zoom-out" class="ib" title="Zoom out (Ctrl -)" aria-label="Zoom out"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12"/></svg></button>
       <span id="zoom-label" class="label">100%</span>
-      <button id="btn-zoom-in" class="icon" title="Zoom in (Ctrl +)">+</button>
-      <button id="btn-fit" title="Fit width (Ctrl 0)">Fit</button>
+      <button id="btn-zoom-in" class="ib" title="Zoom in (Ctrl +)" aria-label="Zoom in"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12M12 6v12"/></svg></button>
+      <button id="btn-fit" class="ib" title="Fit width (Ctrl 0)" aria-label="Fit width"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6v12M20 6v12"/><path d="M8 12h8M8 12l2.5-2.5M8 12l2.5 2.5M16 12l-2.5-2.5M16 12l-2.5 2.5"/></svg></button>
       <span class="sep"></span>
       <div class="seg" id="split-modes">
-        <button data-split="off" title="Single view">Single</button>
-        <button data-split="v" title="Split side by side (Ctrl+H or Ctrl+2)">◫ Split</button>
-        <button data-split="h" title="Split top / bottom (Ctrl+Shift+H flips)">⊟</button>
+        <button data-split="off" class="ib" title="Single view" aria-label="Single view"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="14" rx="1.5"/></svg></button>
+        <button data-split="v" class="ib" title="Split side by side (Ctrl+H or Ctrl+2)" aria-label="Split side by side"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="14" rx="1.5"/><path d="M12 5v14"/></svg></button>
+        <button data-split="h" class="ib" title="Split top / bottom (Ctrl+Shift+H flips)" aria-label="Split top and bottom"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="14" rx="1.5"/><path d="M4 12h16"/></svg></button>
       </div>
       <span class="sep"></span>
       <div class="menu-wrap">
-        <button id="btn-rotate" title="Rotate pages (saved into the PDF)">⟳ Rotate ▾</button>
+        <button id="btn-rotate" class="ib" title="Rotate pages (saved into the PDF)" aria-label="Rotate pages"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg></button>
         <div id="rotate-menu" class="menu" hidden>
           <button data-rot="page:1">↻ Rotate this page clockwise</button>
           <button data-rot="page:3">↺ Rotate this page counter-clockwise</button>
@@ -45,29 +46,22 @@
       <input id="page-input" type="text" title="Go to page number or sheet, e.g. 62 or S-208 (Ctrl+G)" />
       <span id="page-count" class="label">/ 0</span>
       <span id="sheet-label" class="sheet"></span>
+      <button id="btn-scale" class="chip" title="Page scale (click to change)">Scale: not set</button>
       <span class="spacer"></span>
-      <button id="btn-rename" title="Rename sheets from the title block (Number - Title)">Rename sheets…</button>
-      <button id="btn-extract" title="Extract sheets to a new PDF (Ctrl+E)">Extract…</button>
-      <button id="btn-search" title="Search (Ctrl+F)">Search</button>
+      <button id="btn-rename" class="ib" title="Rename sheets from the title block (Number - Title)" aria-label="Rename sheets"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="8.5" r="1.3"/></svg></button>
+      <button id="btn-extract" class="ib" title="Extract sheets to a new PDF (Ctrl+E)" aria-label="Extract sheets"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H6v18h12V7z"/><path d="M14 3v4h4"/><path d="M9 14h6M12.5 11.5L15 14l-2.5 2.5"/></svg><b id="extract-n" class="badge" hidden></b></button>
+      <button id="btn-search" class="ib" title="Search (Ctrl+F)" aria-label="Search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5 5"/></svg></button>
+      <div class="menu-wrap">
+        <button id="btn-display" class="ib" title="Display: app theme and PDF colors (Ctrl+I inverts PDFs)" aria-label="Display settings"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor"/></svg></button>
+        <div id="display-menu" class="menu right" hidden>
+          <div class="menu-h">App theme</div>
+          <div id="theme-opts"></div>
+          <div class="menu-h">PDF colors</div>
+          <div id="paper-opts"></div>
+        </div>
+      </div>
       <button id="btn-version" class="ghost" title="Check for updates">v…</button>
     </header>
-    <div id="props">
-      <span id="props-title"></span>
-      <span id="props-hint" class="muted"></span>
-      <div class="pgroup" data-p="color"><span class="plabel">Line</span><div class="swatches" data-for="color"></div><input type="color" id="p-color" title="More colours" /></div>
-      <div class="pgroup" data-p="textColor"><span class="plabel">Text</span><div class="swatches" data-for="textColor"></div><input type="color" id="p-textColor" title="More colours" /></div>
-      <div class="pgroup" data-p="width"><span class="plabel">Width</span><input type="range" id="p-width" min="0" max="24" step="0.5" /><input type="number" id="p-width-n" min="0" max="72" step="0.5" /></div>
-      <div class="pgroup" data-p="font">
-        <select id="p-font" title="Font"><option value="helvetica">Helvetica</option><option value="times">Times</option><option value="courier">Courier</option></select>
-        <button id="p-bold" class="tog" title="Bold"><b>B</b></button><button id="p-italic" class="tog" title="Italic"><i>I</i></button><button id="p-underline" class="tog" title="Underline"><u>U</u></button>
-      </div>
-      <div class="pgroup" data-p="size"><span class="plabel">Size</span><input type="number" id="p-size" min="4" max="300" step="1" /></div>
-      <div class="pgroup" data-p="opacity"><span class="plabel">Opacity</span><input type="range" id="p-opacity" min="5" max="100" step="5" /><span id="p-opacity-v" class="num">100%</span></div>
-      <div class="pgroup" data-p="format"><span class="plabel">Format</span><select id="p-format"></select></div>
-      <span class="spacer"></span>
-      <button id="p-delete" hidden title="Delete the selected markup (Delete)">Delete</button>
-    </div>
-    <nav id="tabs"></nav>
     <main id="main">
       <nav id="rail">
         <button data-tool="pan" data-key="V" title="Pan: drag to move, click a markup to select / move it (V)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 13V5.5a1.5 1.5 0 0 1 3 0V12m0-1V4.5a1.5 1.5 0 0 1 3 0V12m0-1V6.5a1.5 1.5 0 0 1 3 0V14a7 7 0 0 1-7 7h-.5a6 6 0 0 1-4.9-2.6L3.3 15a1.6 1.6 0 0 1 2.5-2l2.2 2"/></svg><span>Pan</span></button>
@@ -86,9 +80,23 @@
         <button data-tool="calibrate" data-key="K" title="Calibrate the scale: click both ends of a known dimension (K)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16"/><path d="M4 7v10M20 7v10"/><path d="M9 9l-3 3 3 3M15 9l3 3-3 3"/></svg><span>Calibrate</span></button>
         <span class="spacer"></span>
         <button id="btn-feature" class="feature-btn" title="Request a feature: tell us what you'd like Quick Fast PDF to do"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.5 10.9c.6.4 1 1.1 1 1.8V16h5v-.3c0-.7.4-1.4 1-1.8A6 6 0 0 0 12 3z"/></svg><span>Request<br />a feature</span></button>
-        <button id="btn-scale" class="scale-btn" title="Page scale (click to change)">Scale<br /><b>not set</b></button>
       </nav>
       <div id="panes"></div>
+      <div id="props">
+        <span id="props-title"></span>
+        <div class="pgroup" data-p="color"><span class="plabel">Line</span><div class="swatches" data-for="color"></div><input type="color" id="p-color" title="More colours" /></div>
+        <div class="pgroup" data-p="textColor"><span class="plabel">Text</span><div class="swatches" data-for="textColor"></div><input type="color" id="p-textColor" title="More colours" /></div>
+        <div class="pgroup" data-p="width"><span class="plabel">Width</span><input type="range" id="p-width" min="0" max="24" step="0.5" /><input type="number" id="p-width-n" min="0" max="72" step="0.5" /></div>
+        <div class="pgroup" data-p="font">
+          <select id="p-font" title="Font"><option value="helvetica">Helvetica</option><option value="times">Times</option><option value="courier">Courier</option></select>
+          <button id="p-bold" class="tog" title="Bold"><b>B</b></button><button id="p-italic" class="tog" title="Italic"><i>I</i></button><button id="p-underline" class="tog" title="Underline"><u>U</u></button>
+        </div>
+        <div class="pgroup" data-p="size"><span class="plabel">Size</span><input type="number" id="p-size" min="4" max="300" step="1" /></div>
+        <div class="pgroup" data-p="opacity"><span class="plabel">Opacity</span><input type="range" id="p-opacity" min="5" max="100" step="5" /><span id="p-opacity-v" class="num">100%</span></div>
+        <div class="pgroup" data-p="format"><span class="plabel">Format</span><select id="p-format"></select></div>
+        <span class="spacer"></span>
+        <button id="p-delete" hidden title="Delete the selected markup (Delete)">Delete</button>
+      </div>
       <div id="empty">
         <div>
           <h1>Quick Fast PDF</h1>

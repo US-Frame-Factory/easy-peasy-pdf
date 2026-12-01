@@ -9,6 +9,7 @@ import { FontName, isKind, Kind, KIND_NAMES, Markups, marksOf, measureText, pend
 import { FORMATS, getScale, NumberFormat, parseLength, PRESETS, scaleLabel, setScale } from './measure';
 import { DocState, Mode, Viewer } from './viewer';
 import { feedbackConfigured, flushOutbox, OfflineError, sendFeatureRequest } from './feedback';
+import { initDisplay, paper, setPaper } from './display';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -109,7 +110,8 @@ class Pane {
 
   show(info: DocInfo | null, like?: DocState | null) {
     const s = info ? this.stateFor(info, like) : null;
-    if (this.current === s) return;
+    // Showing nothing always clears the viewer (the last file may just have closed).
+    if (this.current === s && s) return;
     this.current = s;
     this.viewer.show(s);
     this.renderHead();
@@ -242,8 +244,8 @@ function updatePageBox() {
   $('sheet-label').textContent = lbl ?? '';
   $('sheet-label').title = lbl ? `Sheet ${lbl}` : '';
   const sc = d ? getScale(d.info.path, page) : null;
-  $('btn-scale').innerHTML = '';
-  $('btn-scale').append('Scale', document.createElement('br'), Object.assign(document.createElement('b'), { textContent: sc ? scaleLabel(sc).replace(' (calibrated)', '*') : 'not set' }));
+  $('btn-scale').textContent = `Scale: ${sc ? scaleLabel(sc).replace(' (calibrated)', '*') : 'not set'}`;
+  $('btn-scale').hidden = !d;
   $('btn-scale').title = sc ? `Page scale: ${scaleLabel(sc)} (click to change)` : 'Set the page scale (click)';
 }
 
@@ -262,7 +264,9 @@ function updateToolbar() {
   $('zoom-label').textContent = !d ? '' : d.mode === 'grid' ? `${Math.round(d.thumb)}px` : `${Math.round(d.zoom * 100)}%`;
   $('page-count').textContent = d ? `/ ${d.info.pages.length}` : '/ 0';
   const n = d?.selected.size ?? 0;
-  $('btn-extract').textContent = n > 0 ? `Extract ${n}…` : 'Extract…';
+  $('extract-n').textContent = String(n);
+  $('extract-n').hidden = n === 0;
+  $('btn-extract').title = n > 0 ? `Extract the ${n} selected sheet${n === 1 ? '' : 's'} to a new PDF (Ctrl+E)` : 'Extract sheets to a new PDF (Ctrl+E)';
   for (const id of ['btn-zoom-out', 'btn-zoom-in', 'btn-fit', 'btn-extract']) $<HTMLButtonElement>(id).disabled = !d;
   for (const b of $('rail').querySelectorAll<HTMLButtonElement>('button[data-tool]')) {
     b.classList.toggle('on', b.dataset.tool === marks.tool);
@@ -275,7 +279,7 @@ function updateToolbar() {
   $<HTMLButtonElement>('btn-save').disabled = !d;
   $('btn-save').textContent = mk?.dirty && pendingCount(mk) ? `Save (${pendingCount(mk)})` : 'Save';
   $<HTMLButtonElement>('btn-scale').disabled = !d;
-  for (const id of ['btn-rotate', 'btn-rename']) $<HTMLButtonElement>(id).disabled = !d;
+  for (const id of ['btn-rotate', 'btn-rename', 'btn-search']) $<HTMLButtonElement>(id).disabled = !d;
   pageInput.disabled = !d;
   updatePageBox();
 }
@@ -310,11 +314,82 @@ function renderTabs() {
         requestClose(d);
       }
     };
-    t.onclick = () => activate(d);
+    t.onclick = () => {
+      if (tabDragged) return;
+      activate(d);
+    };
+    t.onpointerdown = (e) => e.button === 0 && !(e.target as Element).closest('.x') && startTabDrag(e, t, d);
     t.append(name, x);
     bar.appendChild(t);
     if (d === cur) requestAnimationFrame(() => t.scrollIntoView({ block: 'nearest', inline: 'nearest' }));
   }
+}
+
+// Drag a tab sideways to change the order of the open files.
+let tabDragged = false;
+function startTabDrag(e: PointerEvent, tab: HTMLElement, d: DocInfo) {
+  const bar = $('tabs');
+  const x0 = e.clientX;
+  let dragging = false;
+  let target = -1;
+  tabDragged = false;
+  const tabs = () => [...bar.querySelectorAll<HTMLElement>('.tab')];
+  const move = (ev: PointerEvent) => {
+    if (!dragging) {
+      if (Math.abs(ev.clientX - x0) < 6) return;
+      dragging = true;
+      tab.setPointerCapture(ev.pointerId);
+      tab.classList.add('dragging');
+      document.body.classList.add('tab-dragging');
+    }
+    tab.style.transform = `translateX(${ev.clientX - x0}px)`;
+    // Insertion point: before the first tab whose middle is right of the pointer.
+    const list = tabs();
+    target = list.length;
+    for (let i = 0; i < list.length; i++) {
+      const r = list[i].getBoundingClientRect();
+      if (list[i] !== tab && ev.clientX < r.left + r.width / 2) {
+        target = i;
+        break;
+      }
+    }
+    list.forEach((el, i) => {
+      el.classList.toggle('drop-before', el !== tab && i === target);
+      el.classList.toggle('drop-after', el !== tab && target === list.length && i === list.length - 1);
+    });
+  };
+  const up = () => {
+    window.removeEventListener('pointermove', move);
+    window.removeEventListener('pointerup', up);
+    window.removeEventListener('pointercancel', up);
+    document.body.classList.remove('tab-dragging');
+    if (!dragging) return;
+    tabDragged = true;
+    setTimeout(() => (tabDragged = false), 0);
+    const from = docs.indexOf(d);
+    let to = target < 0 ? from : target;
+    if (to > from) to--;
+    if (from >= 0 && to !== from) {
+      docs.splice(from, 1);
+      docs.splice(to, 0, d);
+    }
+    renderTabs();
+  };
+  window.addEventListener('pointermove', move);
+  window.addEventListener('pointerup', up);
+  window.addEventListener('pointercancel', up);
+}
+
+/** Moves the active tab left (-1) or right (+1). */
+function moveTab(dir: number) {
+  const d = active()?.info;
+  if (!d) return;
+  const i = docs.indexOf(d);
+  const j = Math.max(0, Math.min(docs.length - 1, i + dir));
+  if (i < 0 || i === j) return;
+  docs.splice(i, 1);
+  docs.splice(j, 0, d);
+  renderTabs();
 }
 
 /** Show a document in the focused pane. */
@@ -911,7 +986,6 @@ const SHOW: Record<Kind, string[]> = {
   measure: ['color', 'textColor', 'width', 'font', 'size', 'opacity', 'format'],
 };
 const HINTS: Record<string, string> = {
-  pan: 'Drag to move around · click a markup to select, drag to move, Delete to remove · double-click a text box to edit',
   'select-text': 'Drag a box around text, then Ctrl+C to copy',
   snapshot: 'Drag a box to copy that area (with markups) as an image',
   calibrate: 'Click both ends of a dimension you know, then type its length',
@@ -941,7 +1015,8 @@ function renderProps() {
   const bar = $('props');
   const tool = marks.tool;
   $('props-title').textContent = cur ? `${KIND_NAMES[cur.kind]}${marks.selected ? ' (selected)' : ''}` : TOOL_NAMES[tool] ?? '';
-  $('props-hint').textContent = cur ? '' : HINTS[tool] ?? '';
+  document.body.classList.toggle('props-open', !!cur);
+  bar.hidden = !cur;
   const show = new Set(cur ? SHOW[cur.kind] : []);
   for (const g of bar.querySelectorAll<HTMLElement>('.pgroup')) g.hidden = !show.has(g.dataset.p!);
   $<HTMLButtonElement>('p-delete').hidden = !marks.selected;
@@ -996,9 +1071,10 @@ $('p-delete').onclick = () => marks.deleteSelected();
 
 // ---------- tool rail ----------
 
+const hinted = new Set<string>();
 const TOOL_NAMES: Record<string, string> = {};
 for (const b of $('rail').querySelectorAll<HTMLButtonElement>('button[data-tool]')) {
-  TOOL_NAMES[b.dataset.tool!] = b.querySelector('span')?.textContent ?? '';
+  TOOL_NAMES[b.dataset.tool!] = b.dataset.name ?? b.querySelector('span')?.textContent ?? '';
   b.onclick = () => selectTool(b.dataset.tool as Tool);
 }
 TOOL_NAMES['select-text'] = 'Select text';
@@ -1008,6 +1084,11 @@ function selectTool(t: Tool) {
   if (!active()) return;
   if (t !== 'calibrate' && !calibPanel.hidden) closeCalibration(false);
   marks.setTool(t);
+  // How to use the tool, once per session (instead of a permanent hint bar).
+  if (HINTS[t] && !hinted.has(t)) {
+    hinted.add(t);
+    toast(HINTS[t], false, 6000);
+  }
   if ((isKind(marks.tool) || t === 'calibrate' || t === 'edit-text') && active()?.mode === 'grid') viewer().setMode('scroll');
   renderProps();
   focused.scroller.focus({ preventScroll: true });
@@ -1019,6 +1100,7 @@ $('btn-save').onclick = () => active() && saveDoc(active()!.info);
 
 // ---------- rotate ----------
 
+initDisplay();
 const rotateMenu = $('rotate-menu');
 $('btn-rotate').onclick = (e) => {
   e.stopPropagation();
@@ -1183,6 +1265,13 @@ window.addEventListener('keydown', (e) => {
   } else if (mod && key === 'w') {
     e.preventDefault();
     if (d) requestClose(d.info);
+  } else if (mod && key === 'i' && !e.shiftKey) {
+    e.preventDefault();
+    setPaper(paper === 'invert' ? 'normal' : 'invert');
+    toast(paper === 'invert' ? 'PDFs inverted: white on black (Ctrl+I to undo)' : 'PDFs back to normal colors');
+  } else if (mod && e.shiftKey && (e.key === 'PageUp' || e.key === 'PageDown')) {
+    e.preventDefault();
+    moveTab(e.key === 'PageUp' ? -1 : 1);
   } else if (mod && e.key === 'Tab') {
     e.preventDefault();
     const cur = d?.info;
