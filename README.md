@@ -12,6 +12,9 @@ everyday markup and measuring tools, plus in-place edits of the drawing's own te
 - **Never takes the window down** – PDFium runs in worker processes (the same exe started with
   `--render-worker`). If a worker crashes or hangs on a bad page (>120 s), it's killed and
   restarted, the job is retried once, and only that tile shows an error.
+- **Combine PDFs** – the toolbar button next to Extract: lists the open files (add more with
+  "Add PDFs…"), reorder them, optionally pick pages per file (e.g. `1-3, 7`), and save one new
+  PDF. Sheet names (page labels) from the sources are kept; the result opens in a new tab.
 - **Tabs** – open several files at once: multi-select in the Open dialog, drag-and-drop onto the
   window, or "Open with" / double-click a `.pdf` (a second launch adds tabs to the running window).
 - **Views** – continuous scroll, two-up, thumbnail grid.

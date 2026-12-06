@@ -714,6 +714,194 @@ rangeInput.addEventListener('keydown', (e) => {
   }
 });
 
+// ---------- combine ----------
+
+interface CombineRow {
+  path: string;
+  name: string;
+  pages: number;
+  range: string;
+  unsaved: boolean;
+}
+
+const combineDlg = $<HTMLDialogElement>('combine-dialog');
+const combineList = $('combine-list');
+const combineErr = $('combine-error');
+let combineRows: CombineRow[] = [];
+
+const fileName = (path: string) => path.slice(Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\')) + 1);
+const dirOf = (path: string) => path.slice(0, Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\')) + 1);
+
+function rowFor(d: DocInfo): CombineRow {
+  return { path: d.path, name: d.name, pages: d.pages.length, range: '', unsaved: unsavedCount(d) > 0 };
+}
+
+function openCombine() {
+  combineRows = docs.map(rowFor);
+  combineErr.textContent = '';
+  renderCombine();
+  combineDlg.showModal();
+  if (!combineRows.length) $('combine-add').focus();
+}
+
+/** Pages chosen in a row (0-based), or null for the whole file. Throws on a bad range. */
+function rowPages(r: CombineRow): number[] | null {
+  return r.range.trim() ? parseRanges(r.range, r.pages) : null;
+}
+
+function renderCombine() {
+  combineList.textContent = '';
+  let total = 0;
+  let bad = false;
+  if (!combineRows.length) {
+    const e = document.createElement('div');
+    e.className = 'combine-empty';
+    e.textContent = 'No files yet. Click “Add PDFs…” to choose the files to join.';
+    combineList.appendChild(e);
+  }
+  combineRows.forEach((r, i) => {
+    const row = document.createElement('div');
+    row.className = 'combine-row';
+    row.setAttribute('role', 'listitem');
+    let count = r.pages;
+    try {
+      count = rowPages(r)?.length ?? r.pages;
+    } catch {
+      row.classList.add('bad');
+      bad = true;
+    }
+    total += count;
+    const n = Object.assign(document.createElement('span'), { className: 'n', textContent: `${i + 1}` });
+    const file = document.createElement('div');
+    file.className = 'file';
+    file.title = r.path;
+    file.append(Object.assign(document.createElement('b'), { textContent: r.name }));
+    if (r.unsaved) file.append(Object.assign(document.createElement('small'), { textContent: 'Has unsaved markups: save first to include them' }));
+    const input = document.createElement('input');
+    input.type = 'text';
+    input.placeholder = `all ${r.pages}`;
+    input.value = r.range;
+    input.spellcheck = false;
+    input.setAttribute('aria-label', `Pages of ${r.name}`);
+    input.addEventListener('input', () => {
+      r.range = input.value;
+      // Re-render without losing the caret: update count and error state only.
+      let c = r.pages;
+      let ok = true;
+      try {
+        c = rowPages(r)?.length ?? r.pages;
+      } catch {
+        ok = false;
+      }
+      row.classList.toggle('bad', !ok);
+      cnt.textContent = ok ? `${c} pg` : '?';
+      updateCombineTotal();
+    });
+    input.addEventListener('keydown', (e) => e.stopPropagation());
+    const cnt = Object.assign(document.createElement('span'), { className: 'count', textContent: row.classList.contains('bad') ? '?' : `${count} pg` });
+    const acts = document.createElement('div');
+    acts.className = 'acts';
+    const btn = (label: string, path: string, disabled: boolean, fn: () => void) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'ib';
+      b.title = label;
+      b.setAttribute('aria-label', `${label}: ${r.name}`);
+      b.disabled = disabled;
+      b.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${path}"/></svg>`;
+      b.onclick = () => {
+        fn();
+        renderCombine();
+      };
+      return b;
+    };
+    const swap = (j: number) => ([combineRows[i], combineRows[j]] = [combineRows[j], combineRows[i]]);
+    acts.append(
+      btn('Move up', 'M12 19V5M6 11l6-6 6 6', i === 0, () => swap(i - 1)),
+      btn('Move down', 'M12 5v14M6 13l6 6 6-6', i === combineRows.length - 1, () => swap(i + 1)),
+      btn('Remove', 'M6 6l12 12M18 6L6 18', false, () => combineRows.splice(i, 1)),
+    );
+    row.append(n, file, input, cnt, acts);
+    combineList.appendChild(row);
+  });
+  updateCombineTotal(total, bad);
+}
+
+function updateCombineTotal(total?: number, bad?: boolean) {
+  if (total === undefined) {
+    total = 0;
+    bad = false;
+    for (const r of combineRows) {
+      try {
+        total += rowPages(r)?.length ?? r.pages;
+      } catch {
+        bad = true;
+      }
+    }
+  }
+  const files = combineRows.length;
+  $('combine-total').textContent = files ? `${files} file${files === 1 ? '' : 's'}, ${total} page${total === 1 ? '' : 's'}${bad ? ' (fix the highlighted page list)' : ''}` : '';
+  $<HTMLButtonElement>('combine-go').disabled = files === 0;
+}
+
+$('combine-add').onclick = async () => {
+  const sel = await openDialog({ multiple: true, filters: [{ name: 'PDF', extensions: ['pdf', 'PDF'] }] });
+  if (!sel) return;
+  const paths = (Array.isArray(sel) ? sel : [sel]).filter((p) => /\.pdf$/i.test(p));
+  for (const path of paths) {
+    const open = docs.find((d) => d.path.toLowerCase() === path.toLowerCase());
+    if (open) {
+      combineRows.push(rowFor(open));
+      continue;
+    }
+    try {
+      // Just to count its pages; it is not added as a tab.
+      const info = await api.openDoc(path);
+      combineRows.push({ path: info.path, name: info.name, pages: info.pages.length, range: '', unsaved: false });
+      api.closeDoc(info.id).catch(() => {});
+    } catch (err) {
+      combineErr.textContent = `${fileName(path)}: ${err}`;
+    }
+  }
+  renderCombine();
+};
+
+$('combine-go').addEventListener('click', async (e) => {
+  e.preventDefault();
+  if (!combineRows.length) return;
+  let parts: { path: string; pages?: number[] }[];
+  try {
+    parts = combineRows.map((r) => {
+      try {
+        const pages = rowPages(r);
+        return pages ? { path: r.path, pages } : { path: r.path };
+      } catch (err) {
+        throw new Error(`${r.name}: ${err instanceof Error ? err.message : err}`);
+      }
+    });
+  } catch (err) {
+    combineErr.textContent = String(err instanceof Error ? err.message : err);
+    return;
+  }
+  const first = combineRows[0];
+  const dest = await saveDialog({
+    defaultPath: `${dirOf(first.path)}Combined - ${first.name.replace(/\.pdf$/i, '')}${combineRows.length > 1 ? ` + ${combineRows.length - 1} more` : ''}.pdf`,
+    filters: [{ name: 'PDF', extensions: ['pdf'] }],
+  });
+  if (!dest) return;
+  const target = /\.pdf$/i.test(dest) ? dest : `${dest}.pdf`;
+  const openAfter = $<HTMLInputElement>('combine-open').checked;
+  combineDlg.close();
+  toast(`Combining ${parts.length} file${parts.length === 1 ? '' : 's'}…`, false, 2000);
+  try {
+    const n = await api.combine(parts, target);
+    toast(`Saved ${n} pages to ${fileName(target)}`);
+    if (openAfter) await openPaths([target]);
+  } catch (err) {
+    toast(`Combine failed: ${err}`, true);
+  }
+});
+
 // ---------- toolbar wiring ----------
 
 $('btn-open').onclick = openWithDialog;
@@ -723,6 +911,7 @@ $('btn-zoom-out').onclick = () => viewer().zoomBy(0.8);
 $('btn-fit').onclick = () => viewer().fitWidth();
 $('btn-search').onclick = () => toggleSearch();
 $('btn-extract').onclick = openExtract;
+$('btn-combine').onclick = openCombine;
 for (const b of $('view-modes').querySelectorAll<HTMLButtonElement>('button')) {
   b.onclick = () => {
     viewer().setMode(b.dataset.mode as Mode);

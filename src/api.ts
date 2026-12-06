@@ -37,6 +37,8 @@ export const api = {
   search: (query: string, docs: number[]) => invoke<SearchResult>('search', { query, docs }),
   find: (doc: number, page: number, query: string) => invoke<Match[]>('find', { doc, page, query }),
   extract: (doc: number, pages: number[], dest: string) => invoke<number>('extract', { doc, pages, dest }),
+  /** Joins pages of several PDFs (in order) into a new PDF; returns its page count. */
+  combine: (parts: { path: string; pages?: number[] }[], dest: string) => invoke<number>('combine', { parts, dest }),
   initialFiles: () => invoke<string[]>('initial_files'),
   selectText: (doc: number, page: number, rect: [number, number, number, number]) =>
     invoke<{ text: string; rects: [number, number, number, number][] }>('select_text', { doc, page, rect }),

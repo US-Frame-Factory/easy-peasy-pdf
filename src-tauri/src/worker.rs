@@ -482,6 +482,61 @@ fn handle(cache: &mut Cache, req: Request) -> OpResult {
             }
             Ok((json!({ "matches": rects }), Vec::new()))
         }
+        Request::Combine { parts, dest } => {
+            if parts.is_empty() {
+                return Err("no files to combine".into());
+            }
+            let pdfium = cache.pdfium;
+            let mut out = pdfium.create_new_pdf().map_err(|e| format!("new pdf: {e}"))?;
+            // Sheet names (page labels) of the copied pages, so the combined set keeps them.
+            let mut labels: Vec<String> = Vec::new();
+            for part in &parts {
+                let name = std::path::Path::new(&part.path).file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+                let src = cache.doc(&part.path).map_err(|e| format!("{name}: {e}"))?;
+                let n = src.pages().len() as u32;
+                let pages: Vec<u32> = match &part.pages {
+                    Some(p) => p.clone(),
+                    None => (0..n).collect(),
+                };
+                if pages.is_empty() {
+                    continue;
+                }
+                if let Some(bad) = pages.iter().find(|&&p| p >= n) {
+                    return Err(format!("{name}: page {} out of range (it has {n})", bad + 1));
+                }
+                for &p in &pages {
+                    let l = src.pages().get(p as PdfPageIndex).ok().and_then(|pg| pg.label().map(str::to_string));
+                    labels.push(l.unwrap_or_default());
+                }
+                let range = pages.iter().map(|p| (p + 1).to_string()).collect::<Vec<_>>().join(",");
+                let at = out.pages().len();
+                out.pages_mut()
+                    .copy_pages_from_document(src, &range, at)
+                    .map_err(|e| format!("{name}: copy pages: {e}"))?;
+            }
+            let total = out.pages().len() as usize;
+            if total == 0 {
+                return Err("no pages selected".into());
+            }
+            let tmp = format!("{dest}.part");
+            out.save_to_file(&tmp).map_err(|e| format!("save: {e}"))?;
+            drop(out);
+            // Page labels go on as a small incremental update (only if any source had them).
+            if labels.iter().any(|l| !l.is_empty()) && labels.len() == total {
+                let bytes = std::fs::read(&tmp).map_err(|e| format!("save: {e}"))?;
+                let extras = crate::pdfwrite::Extras { labels: Some(labels), rotate: Vec::new() };
+                if let Err(e) = crate::pdfwrite::save(bytes, &tmp, "", "", &[], &extras) {
+                    eprintln!("[combine] page labels not kept: {e}");
+                }
+            }
+            std::fs::rename(&tmp, &dest)
+                .or_else(|_| {
+                    let _ = std::fs::remove_file(&dest);
+                    std::fs::rename(&tmp, &dest)
+                })
+                .map_err(|e| format!("save: {e}"))?;
+            Ok((json!({ "pages": total }), Vec::new()))
+        }
         Request::Extract { path, pages, dest } => {
             if pages.is_empty() {
                 return Err("no pages selected".into());

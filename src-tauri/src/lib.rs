@@ -306,6 +306,24 @@ async fn extract(state: tauri::State<'_, AppState>, doc: u64, pages: Vec<u32>, d
     Ok(n)
 }
 
+/// Joins pages of several PDFs into a new PDF at `dest`. Returns the page count.
+#[tauri::command]
+async fn combine(state: tauri::State<'_, AppState>, parts: Vec<crate::protocol::CombinePart>, dest: String) -> Result<usize, String> {
+    let target = std::path::Path::new(&dest);
+    for p in &parts {
+        let same = std::fs::canonicalize(&p.path).ok().zip(std::fs::canonicalize(target).ok()).is_some_and(|(a, b)| a == b);
+        if same {
+            return Err("Choose a new file name: the combined PDF can't replace one of the files going into it.".into());
+        }
+    }
+    let r = state
+        .pool
+        .run(Request::Combine { parts, dest }, Prio::Interactive)
+        .await
+        .map_err(|e| e.to_string())?;
+    Ok(r.data["pages"].as_u64().unwrap_or(0) as usize)
+}
+
 #[tauri::command]
 fn initial_files(state: tauri::State<'_, AppState>) -> Vec<String> {
     std::mem::take(&mut *state.initial_files.lock().unwrap())
@@ -590,6 +608,7 @@ pub fn run() {
             search,
             find,
             extract,
+            combine,
             initial_files,
             crash_a_worker,
             text_at,

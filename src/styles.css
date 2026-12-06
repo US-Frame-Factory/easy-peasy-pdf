@@ -415,3 +415,24 @@ body:not([data-tool="pan"]) .viewer { cursor: crosshair; }
 body[data-tool="edit-text"] .viewer { cursor: text; }
 body[data-tool="select-text"] .viewer { cursor: text; }
 body.space-pan .viewer { cursor: grab !important; }
+
+/* ---------- combine ---------- */
+#combine-dialog { width: min(720px, 94vw); }
+.combine-list { display: flex; flex-direction: column; gap: 4px; max-height: 50vh; overflow-y: auto; margin: 10px 0; }
+.combine-row {
+  display: grid; grid-template-columns: 22px minmax(0, 1fr) 120px 64px auto; align-items: center; gap: 8px;
+  padding: 5px 6px 5px 8px; border: 1px solid var(--line); border-radius: 7px; background: var(--panel);
+}
+.combine-row .n { color: var(--muted); font-variant-numeric: tabular-nums; }
+.combine-row .file { min-width: 0; }
+.combine-row .file b { display: block; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.combine-row .file small { color: var(--warn-ink); }
+.combine-row input { width: 100%; margin: 0; min-height: 26px; }
+.combine-row .count { color: var(--muted); font-size: 12px; text-align: right; }
+.combine-row .acts { display: flex; gap: 1px; }
+.combine-row .acts button.ib { width: 26px; height: 26px; }
+.combine-row.bad input { border-color: var(--danger); }
+.combine-empty { padding: 18px; text-align: center; color: var(--muted); border: 1px dashed var(--line); border-radius: 7px; }
+.combine-actions { display: flex; align-items: center; gap: 12px; }
+label.check { display: flex; align-items: center; gap: 8px; margin-top: 12px; }
+label.check input { width: auto; margin: 0; }

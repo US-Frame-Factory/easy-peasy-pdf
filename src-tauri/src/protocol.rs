@@ -20,6 +20,8 @@ pub enum Request {
     Find { path: String, page: u32, query: String },
     /// Copy pages (0-based) into a new PDF at `dest`.
     Extract { path: String, pages: Vec<u32>, dest: String },
+    /// Join pages of several PDFs, in order, into a new PDF at `dest`.
+    Combine { parts: Vec<CombinePart>, dest: String },
     /// Text inside a display-space rectangle [x0, y0, x1, y1] (points): text + highlight rects.
     SelectText { path: String, page: u32, rect: [f32; 4] },
     /// Any region of a page at `scale` px/pt. `rect` = display points [x, y, w, h].
@@ -29,6 +31,14 @@ pub enum Request {
     TextAt { path: String, page: u32, x: f32, y: f32 },
     /// Test hook: makes the worker abort, to exercise crash recovery.
     Crash,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug)]
+pub struct CombinePart {
+    pub path: String,
+    /// 0-based pages to take; `None` = all pages.
+    #[serde(default)]
+    pub pages: Option<Vec<u32>>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Default)]
