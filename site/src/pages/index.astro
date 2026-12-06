@@ -25,15 +25,15 @@ const features = [
   },
   {
     title: 'Light editing when you need it',
-    text: 'Fix a typo in the drawing’s own text, rotate sheets, pull a few sheets out into a new PDF, or copy a snapshot of any area into an email.',
+    text: 'Fix a typo in the drawing’s own text, rotate sheets, combine several PDFs into one set, pull a few sheets out into a new PDF, or copy a snapshot of any area into an email.',
   },
   {
     title: 'Search every open file',
     text: 'Find a note, room name or spec section across all of your open sets at once, with every hit highlighted on the sheet.',
   },
   {
-    title: 'Doesn’t fall over',
-    text: 'Every sheet is drawn by a separate background worker. If one odd page misbehaves, it is restarted on its own and the app keeps running.',
+    title: 'Easy on the eyes',
+    text: 'Dark, warm and high-contrast themes, and one keystroke (Ctrl+I) flips the drawing to white lines on black. Your markups keep their colors.',
   },
 ];
 ---
@@ -85,7 +85,7 @@ const features = [
   <section class="alt speed" aria-labelledby="speed-h">
     <div class="wrap">
       <h2 id="speed-h">Built for speed first</h2>
-      <p class="muted narrow">Measured with a real 93-sheet structural set (30 MB) in our testing:</p>
+      <p class="muted narrow">Measured with a real 93-sheet structural set (30 MB) in our testing. And every sheet is drawn by its own background worker, so one odd page can’t freeze or crash the app.</p>
       <ul class="stats">
         <li><strong>~0.02 s</strong><span>to open the set</span></li>
         <li><strong>&lt; 0.05 s</strong><span>until the first sheet is sharp</span></li>
@@ -130,6 +130,16 @@ const features = [
         <figure class="shot">
           <img src="/img/split.webp" srcset="/img/split-700.webp 700w, /img/split.webp 1400w" sizes="(min-width: 1000px) 640px, 100vw"
             width="1400" height="900" loading="lazy" alt="Split screen showing two sheets of the same set side by side" />
+        </figure>
+      </div>
+      <div class="tour">
+        <div>
+          <h3>Dark mode for late nights</h3>
+          <p>Switch the app to a dark theme and invert the drawing to white lines on black with Ctrl+I. Markups stay red, so redlines still stand out.</p>
+        </div>
+        <figure class="shot">
+          <img src="/img/dark.webp" srcset="/img/dark-700.webp 700w, /img/dark.webp 1400w" sizes="(min-width: 1000px) 640px, 100vw"
+            width="1400" height="900" loading="lazy" alt="Dark theme with the floor plan inverted to white lines on black and red markups" />
         </figure>
       </div>
     </div>
