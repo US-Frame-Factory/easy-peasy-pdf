@@ -38,8 +38,12 @@ if (cmd === 'version') {
   for (const [name, src] of Object.entries(files)) {
     copyFileSync(src, join(out, name));
     if (existsSync(`${src}.sig`)) {
+      // In-app updates download an identical copy under another name, so GitHub's download
+      // count for the installers people download themselves isn't mixed with updates.
+      const updName = name.replace('QuickFastPDF', 'QuickFastPDF-update').replace('-update-setup', '-update');
+      copyFileSync(src, join(out, updName));
       const signature = readFileSync(`${src}.sig`, 'utf8').trim();
-      const url = `https://github.com/${repo}/releases/download/v${version}/${name}`;
+      const url = `https://github.com/${repo}/releases/download/v${version}/${updName}`;
       platforms[name.endsWith('.msi') ? 'windows-x86_64-msi' : 'windows-x86_64-nsis'] = { signature, url };
     }
   }

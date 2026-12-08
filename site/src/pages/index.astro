@@ -66,7 +66,7 @@ const features = [
             <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0l-5-5m5 5l5-5M4 19h16"/></svg>
             Download for Windows
           </a>
-          <span class="muted small">100% free · Windows 10 &amp; 11 · <span data-version>latest version</span></span>
+          <span class="muted small">100% free · Windows 10 &amp; 11 · <span data-version>latest version</span><span data-downloads hidden></span></span>
         </div>
       </div>
       <figure class="shot hero-shot">
@@ -151,7 +151,7 @@ const features = [
       <p class="muted">100% free, no account or sign-up. Windows 10 and 11 (64-bit), about 9 MB. Updates itself when a new version is out. </p>
       <p><a class="btn" href={SITE.download} data-download>Download for Windows</a></p>
       <p class="small made">Made by <a href={SITE.companyUrl}>{SITE.company}</a>, {SITE.companyBlurb}.</p>
-      <p class="small"><span data-version>Latest version</span> · <a href={SITE.downloadMsi}>MSI for IT / per-machine installs</a> · <a href={SITE.releases}>What’s new</a></p>
+      <p class="small"><span data-version>Latest version</span><span data-downloads hidden></span> · <a href={SITE.downloadMsi}>MSI for IT / per-machine installs</a> · <a href={SITE.releases}>What’s new</a></p>
       <details>
         <summary>Windows says “Windows protected your PC”?</summary>
         <p>
@@ -162,14 +162,27 @@ const features = [
     </div>
   </section>
 
-  <script define:vars={{ api: SITE.latestApi }}>
-    // Show the current version next to the download buttons (optional; the links always point to the latest).
+  <script define:vars={{ api: SITE.releasesApi, min: SITE.minDownloadsToShow }}>
+    // Current version and download count next to the download buttons, from GitHub's release
+    // data (optional: the buttons always point to the latest installer).
+    // Counted: the installers people download (QuickFastPDF-setup.exe / .msi, and the older
+    // EasyPeasyPDF names). Not counted: the "-update" copies the app fetches when it updates itself.
+    const INSTALLER = /^(QuickFastPDF|EasyPeasyPDF)(-setup\.exe|\.msi)$/;
     fetch(api, { headers: { Accept: 'application/vnd.github+json' } })
       .then((r) => (r.ok ? r.json() : null))
-      .then((rel) => {
-        const v = rel?.tag_name?.replace(/^v/, '');
-        if (!v) return;
-        for (const el of document.querySelectorAll('[data-version]')) el.textContent = `Version ${v}`;
+      .then((releases) => {
+        if (!Array.isArray(releases)) return;
+        const published = releases.filter((r) => !r.draft && !r.prerelease);
+        const v = published[0]?.tag_name?.replace(/^v/, '');
+        if (v) for (const el of document.querySelectorAll('[data-version]')) el.textContent = `Version ${v}`;
+        let total = 0;
+        for (const r of published) for (const a of r.assets || []) if (INSTALLER.test(a.name)) total += a.download_count || 0;
+        if (total < min) return;
+        const text = ` · ${total.toLocaleString('en-US')} downloads`;
+        for (const el of document.querySelectorAll('[data-downloads]')) {
+          el.textContent = text;
+          el.hidden = false;
+        }
       })
       .catch(() => {});
   </script>

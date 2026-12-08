@@ -89,7 +89,7 @@ jobs:
           body="${NOTES:-Quick Fast PDF $v}"
           body="$body
 
-          **Download:** \`QuickFastPDF-setup.exe\` (recommended: installs for your user, updates without admin rights) or \`QuickFastPDF.msi\` (per-machine, for IT)."
+          **Download:** \`QuickFastPDF-setup.exe\` (recommended: installs for your user, updates without admin rights) or \`QuickFastPDF.msi\` (per-machine, for IT). The \`-update\` files are what the app downloads when it updates itself.
           if ! gh release create "v$v" release/* --target "$GITHUB_SHA" --title "Quick Fast PDF $v" --notes "$body" --latest; then
             echo "::error::Could not create the release. The installers are attached to this run as artifacts. To allow releases: repo Settings -> Actions -> General -> Workflow permissions -> 'Read and write permissions' (if greyed out, an org owner enables it under the organization's Settings -> Actions -> General)."
             exit 1

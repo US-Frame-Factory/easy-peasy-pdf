@@ -12,6 +12,11 @@ The Quick Fast PDF website, built with [Astro](https://astro.build) as a plain s
 The download buttons always point at the latest GitHub release, so the site doesn't need a
 redeploy for new app versions.
 
+**Download counter:** next to the download buttons, live from GitHub's per-file download counts:
+`QuickFastPDF-setup.exe` + `QuickFastPDF.msi` (and the old `EasyPeasyPDF-*` names) over all
+releases. In-app updates fetch separate `QuickFastPDF-update.*` copies (since v0.10), so they
+aren't counted. It appears once the total reaches `minDownloadsToShow` in `src/site.ts`.
+
 ```sh
 cd site
 npm install

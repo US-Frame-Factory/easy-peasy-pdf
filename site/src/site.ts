@@ -12,6 +12,9 @@ export const SITE = {
   downloadMsi: 'https://github.com/US-Frame-Factory/easy-peasy-pdf/releases/latest/download/QuickFastPDF.msi',
   releases: 'https://github.com/US-Frame-Factory/easy-peasy-pdf/releases',
   latestApi: 'https://api.github.com/repos/US-Frame-Factory/easy-peasy-pdf/releases/latest',
+  releasesApi: 'https://api.github.com/repos/US-Frame-Factory/easy-peasy-pdf/releases?per_page=100',
+  // The download counter appears once the total reaches this (avoids showing a tiny number).
+  minDownloadsToShow: 50,
   feedbackApi: 'https://easy-peasy-pdf-feedback-api.vercel.app/api/feature-request',
 };
 
