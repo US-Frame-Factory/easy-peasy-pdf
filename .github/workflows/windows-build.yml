@@ -105,14 +105,22 @@ jobs:
         if: env.HAS_CODE_SIGNING == 'true'
         shell: pwsh
         run: |
-          $files = @('release/QuickFastPDF-setup.exe', 'release/QuickFastPDF.msi', 'src-tauri/target/release/quick-fast-pdf.exe')
+          # The installers, and the app files packed inside them (what people actually run).
+          # (Tauri restores an unsigned copy of the app in target/ after bundling, so check the packed ones.)
+          New-Item -ItemType Directory -Force check/nsis, check/msi | Out-Null
+          & 7z x -y -ocheck/nsis release/QuickFastPDF-setup.exe | Out-Null
+          Start-Process msiexec -Wait -ArgumentList '/a', (Resolve-Path release/QuickFastPDF.msi), '/qn', ('TARGETDIR=' + (Resolve-Path check/msi))
+          $files = @('release/QuickFastPDF-setup.exe', 'release/QuickFastPDF.msi') +
+            (Get-ChildItem check -Recurse -Include quick-fast-pdf.exe, pdfium.dll | ForEach-Object FullName)
           $bad = 0
           foreach ($f in $files) {
             $s = Get-AuthenticodeSignature $f
             "{0}: {1} - {2}" -f $f, $s.Status, $s.SignerCertificate.Subject
             if ($s.Status -ne 'Valid') { $bad++ }
           }
+          if ($files.Count -lt 6) { Write-Error "Expected the app and pdfium.dll inside both installers, found $($files.Count - 2) files"; exit 1 }
           if ($bad) { Write-Error "Code signing did not produce valid signatures"; exit 1 }
+          Remove-Item -Recurse -Force check
 
       - name: Upload installers (run artifacts)
         uses: actions/upload-artifact@v4
