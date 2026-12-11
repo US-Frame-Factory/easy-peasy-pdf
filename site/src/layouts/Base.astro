@@ -52,7 +52,7 @@ const path = Astro.url.pathname.replace(/\/$/, '') || '/';
     <footer class="site-footer">
       <div class="wrap foot">
         <p>© {new Date().getFullYear()} <a href={SITE.companyUrl}>{SITE.company}</a>. {SITE.name} is 100% free for Windows 10 and 11.</p>
-        <p><a href="/contact">Contact</a> · <a href={`mailto:${SITE.email}`}>{SITE.email}</a> · <a href={SITE.releases}>Release notes</a></p>
+        <p><a href="/contact">Contact</a> · <a href="/privacy">Privacy</a> · <a href={`mailto:${SITE.email}`}>{SITE.email}</a> · <a href={SITE.releases}>Release notes</a></p>
       </div>
     </footer>
   </body>

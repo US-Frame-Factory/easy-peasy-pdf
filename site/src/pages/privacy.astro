@@ -1,0 +1,73 @@
+---
+import Base from '../layouts/Base.astro';
+import { SITE } from '../site';
+const updated = 'December 2026';
+---
+<Base title="Privacy policy" description={`How ${SITE.name} and quickfastpdf.com handle your information.`}>
+  <section class="legal">
+    <div class="wrap">
+      <p class="eyebrow">Privacy</p>
+      <h1>Privacy policy</h1>
+      <p class="muted">Last updated {updated}</p>
+
+      <p>
+        {SITE.name} is a free PDF viewer for Windows published by {SITE.company}. The short version: the app
+        works entirely on your computer. Your PDFs, markups and settings never leave it, and the app has no
+        accounts, ads, analytics or tracking.
+      </p>
+
+      <h2>Your files</h2>
+      <p>
+        PDFs you open, and anything you add to them (markups, measurements, text edits, rotated or renamed pages),
+        are read and saved only on your computer. {SITE.name} does not upload, copy or send your documents anywhere.
+      </p>
+
+      <h2>Settings</h2>
+      <p>
+        Preferences such as the theme, PDF colours, markup styles and drawing scales are stored locally on your
+        computer and are never sent to us.
+      </p>
+
+      <h2>Update checks</h2>
+      <p>
+        To offer new versions, the app checks GitHub (where {SITE.name} is published) for the latest release when it
+        starts and every few hours, and downloads the update if you choose to install it. Like any website, GitHub
+        receives your IP address with these requests; no other information about you or your files is sent.
+        GitHub’s handling of that data is covered by the
+        <a href="https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement">GitHub Privacy Statement</a>.
+      </p>
+
+      <h2>Feature requests</h2>
+      <p>
+        If you use “Request a feature” in the app or on our contact page, we receive what you type, plus your name and
+        email if you choose to give them, the app version and basic system information (Windows version and similar).
+        It is delivered to our team by email and used only to read and answer your request. We don’t sell or share it,
+        and we don’t add you to any mailing list. Ask us at <a href={`mailto:${SITE.email}`}>{SITE.email}</a> and we
+        will delete it.
+      </p>
+
+      <h2>This website</h2>
+      <p>
+        quickfastpdf.com uses no cookies, analytics or advertising. It is hosted on Vercel, which keeps standard
+        server logs (such as IP addresses) for security and operations. The download page asks GitHub for the current
+        version number and download count, so GitHub receives your IP address when you view it.
+      </p>
+
+      <h2>Children</h2>
+      <p>{SITE.name} is a general-purpose work tool and does not knowingly collect information from children.</p>
+
+      <h2>Changes and contact</h2>
+      <p>
+        If this policy changes, we’ll update this page and the date above. Questions about privacy:
+        <a href={`mailto:${SITE.email}`}>{SITE.email}</a>.
+      </p>
+    </div>
+  </section>
+</Base>
+
+<style>
+  .legal { padding: 56px 0 72px; }
+  .legal .wrap { max-width: 760px; }
+  h1 { font-size: clamp(32px, 4.4vw, 44px); letter-spacing: -0.02em; margin-bottom: 4px; }
+  h2 { font-size: 21px; margin-top: 32px; }
+</style>
