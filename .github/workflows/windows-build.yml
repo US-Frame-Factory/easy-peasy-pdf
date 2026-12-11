@@ -27,6 +27,15 @@ jobs:
         shell: bash
     env:
       HAS_SIGNING_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' }}
+      # Windows code signing (Azure Artifact Signing, formerly Trusted Signing): removes the
+      # "Windows protected your PC" warning. On when the three AZURE_* secrets are set
+      # (an App Registration with the "Artifact Signing Certificate Profile Signer" role on the
+      # signing account). The certificate profile name can be changed with the
+      # AZURE_SIGNING_PROFILE repo variable.
+      HAS_CODE_SIGNING: ${{ secrets.AZURE_CLIENT_ID != '' && secrets.AZURE_CLIENT_SECRET != '' && secrets.AZURE_TENANT_ID != '' }}
+      AZURE_SIGNING_ENDPOINT: https://eus.codesigning.azure.net
+      AZURE_SIGNING_ACCOUNT: usframefactory-signing
+      AZURE_SIGNING_PROFILE: ${{ vars.AZURE_SIGNING_PROFILE || 'quickfastpdf' }}
       # "Request a feature" endpoint (the feedback-api Vercel function), e.g.
       # https://quick-fast-pdf-feedback.vercel.app/api/feature-request
       # Repo Settings > Secrets and variables > Actions > Variables > FEEDBACK_URL.
@@ -57,21 +66,53 @@ jobs:
           INPUT_VERSION: ${{ inputs.version }}
         run: echo "version=$(node scripts/release-prep.mjs version "$INPUT_VERSION")" >> "$GITHUB_OUTPUT"
 
+      - name: Set up Windows code signing
+        if: env.HAS_CODE_SIGNING == 'true'
+        run: |
+          cargo install artifact-signing-cli --version 0.12.0 --locked
+          # Tauri runs this on every .exe/.msi it builds (app, uninstaller, installers),
+          # before it computes the update signatures, so updates keep verifying.
+          cat > code-signing.json <<JSON
+          {"bundle":{"windows":{"signCommand":"artifact-signing-cli -e $AZURE_SIGNING_ENDPOINT -a $AZURE_SIGNING_ACCOUNT -c $AZURE_SIGNING_PROFILE -d QuickFastPDF %1"}}}
+          JSON
+          cat code-signing.json
+          echo "CODE_SIGN_ARGS=--config code-signing.json" >> "$GITHUB_ENV"
+
       - name: Build installers (signed)
         if: env.HAS_SIGNING_KEY == 'true'
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-        run: npx tauri build --bundles msi,nsis
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+        run: npx tauri build --bundles msi,nsis $CODE_SIGN_ARGS
 
       - name: Build installers (unsigned - add the TAURI_SIGNING_PRIVATE_KEY secret to enable updates)
         if: env.HAS_SIGNING_KEY != 'true'
-        run: npx tauri build --bundles msi,nsis --config '{"bundle":{"createUpdaterArtifacts":false}}'
+        env:
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+        run: npx tauri build --bundles msi,nsis --config '{"bundle":{"createUpdaterArtifacts":false}}' $CODE_SIGN_ARGS
 
       - name: Collect release files
         env:
           RELEASE_NOTES: ${{ inputs.notes }}
         run: node scripts/release-prep.mjs collect "${{ steps.ver.outputs.version }}" && ls -la release
+
+      - name: Check the Windows signatures
+        if: env.HAS_CODE_SIGNING == 'true'
+        shell: pwsh
+        run: |
+          $files = @('release/QuickFastPDF-setup.exe', 'release/QuickFastPDF.msi', 'src-tauri/target/release/quick-fast-pdf.exe')
+          $bad = 0
+          foreach ($f in $files) {
+            $s = Get-AuthenticodeSignature $f
+            "{0}: {1} - {2}" -f $f, $s.Status, $s.SignerCertificate.Subject
+            if ($s.Status -ne 'Valid') { $bad++ }
+          }
+          if ($bad) { Write-Error "Code signing did not produce valid signatures"; exit 1 }
 
       - name: Upload installers (run artifacts)
         uses: actions/upload-artifact@v4

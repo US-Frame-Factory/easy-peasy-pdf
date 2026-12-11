@@ -151,6 +151,17 @@ sending isn't set up.
 
 quickfastpdf.com lives in [`site/`](site/README.md) (Astro, deployed on Vercel).
 
+## Windows code signing
+
+Releases are signed with **Azure Artifact Signing** (formerly Trusted Signing) as
+**US Frame Factory**, which removes the "Windows protected your PC" warning. Account
+`usframefactory-signing` (East US), certificate profile `quickfastpdf` (change with the
+`AZURE_SIGNING_PROFILE` repo variable). The release workflow signs when these repo secrets
+exist: `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET`, `AZURE_TENANT_ID` (an App Registration with the
+*Artifact Signing Certificate Profile Signer* role on the signing account). Tauri runs
+`artifact-signing-cli` on every .exe/.msi it builds, and the workflow checks the signatures
+before publishing.
+
 ## Development
 
 Prerequisites: Node 20+, Rust (stable), and the
