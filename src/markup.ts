@@ -1252,30 +1252,9 @@ export class Markups {
     while (r[2] * scale * r[3] * scale > 30e6) scale *= 0.85;
     this.hooks.toast('Copying snapshot…');
     try {
-      const buf = await api.renderRegion(info.id, page, scale, r);
-      const dv = new DataView(buf);
-      const w = dv.getUint32(0, true);
-      const h = dv.getUint32(4, true);
-      const canvas = document.createElement('canvas');
-      canvas.width = w;
-      canvas.height = h;
+      const canvas = await renderImage(info, page, scale, r, true);
+      const [w, h] = [canvas.width, canvas.height];
       const ctx = canvas.getContext('2d')!;
-      ctx.putImageData(new ImageData(new Uint8ClampedArray(buf, 8, w * h * 4), w, h), 0, 0);
-      // Unsaved markups on top.
-      const marks = (info.marks?.markups ?? []).filter((m) => m.page === page);
-      if (marks.length) {
-        const svg = el('svg', { xmlns: SVGNS, width: w, height: h, viewBox: `${r[0]} ${r[1]} ${r[2]} ${r[3]}`, preserveAspectRatio: 'none' });
-        for (const m of marks) drawMarkup(el('g', {}, svg) as SVGGElement, m);
-        const url = URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(svg)], { type: 'image/svg+xml' }));
-        try {
-          const img = new Image();
-          img.src = url;
-          await img.decode();
-          ctx.drawImage(img, 0, 0, w, h);
-        } finally {
-          URL.revokeObjectURL(url);
-        }
-      }
       const rgba = ctx.getImageData(0, 0, w, h).data;
       await api.copyImage(new Uint8Array(rgba.buffer, rgba.byteOffset, rgba.byteLength), w, h);
       this.hooks.toast(`Snapshot copied (${w}×${h}) — paste it into an email, Teams, Word…`);
@@ -1283,4 +1262,37 @@ export class Markups {
       this.hooks.toast(`Snapshot failed: ${err}`, true);
     }
   }
+}
+
+/**
+ * Renders part of a page (rect in display points) to a canvas at `scale` px/pt, with the
+ * unsaved markups and text edits drawn on top when `withMarks`.
+ */
+export async function renderImage(info: DocInfo, page: number, scale: number, r: [number, number, number, number], withMarks: boolean): Promise<HTMLCanvasElement> {
+  const buf = await api.renderRegion(info.id, page, scale, r);
+  const dv = new DataView(buf);
+  const w = dv.getUint32(0, true);
+  const h = dv.getUint32(4, true);
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d')!;
+  ctx.putImageData(new ImageData(new Uint8ClampedArray(buf, 8, w * h * 4), w, h), 0, 0);
+  if (!withMarks) return canvas;
+  const marks = (info.marks?.markups ?? []).filter((m) => m.page === page);
+  const edits = (info.marks?.edits ?? []).filter((e) => e.page === page);
+  if (!marks.length && !edits.length) return canvas;
+  const svg = el('svg', { xmlns: SVGNS, width: w, height: h, viewBox: `${r[0]} ${r[1]} ${r[2]} ${r[3]}`, preserveAspectRatio: 'none' });
+  for (const e of edits) drawTextEdit(el('g', {}, svg) as SVGGElement, e, true);
+  for (const m of marks) drawMarkup(el('g', {}, svg) as SVGGElement, m);
+  const url = URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(svg)], { type: 'image/svg+xml' }));
+  try {
+    const img = new Image();
+    img.src = url;
+    await img.decode();
+    ctx.drawImage(img, 0, 0, w, h);
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+  return canvas;
 }

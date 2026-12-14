@@ -10,6 +10,7 @@ import { AREA_FORMATS, AreaFormat, FORMATS, getScale, NumberFormat, parseLength,
 import { DocState, Mode, Viewer } from './viewer';
 import { feedbackConfigured, flushOutbox, OfflineError, sendFeatureRequest } from './feedback';
 import { initDisplay, paper, setPaper } from './display';
+import { initPrint, openPrint } from './print';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -665,6 +666,9 @@ searchResults.addEventListener('click', (e) => {
 const dlg = $<HTMLDialogElement>('extract-dialog');
 const rangeInput = $<HTMLInputElement>('extract-range');
 const extractErr = $('extract-error');
+
+initPrint({ active, currentPage: () => viewer().currentPage(), toast });
+$('btn-print').onclick = () => openPrint();
 
 function openExtract() {
   const d = active();
@@ -1490,6 +1494,9 @@ window.addEventListener('keydown', (e) => {
   } else if (mod && key === 'f') {
     e.preventDefault();
     toggleSearch(true);
+  } else if (mod && key === 'p') {
+    e.preventDefault();
+    openPrint();
   } else if (mod && key === 'e') {
     e.preventDefault();
     openExtract();

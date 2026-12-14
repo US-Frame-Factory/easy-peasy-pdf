@@ -48,6 +48,7 @@
       <span id="sheet-label" class="sheet"></span>
       <button id="btn-scale" class="chip" title="Page scale (click to change)">Scale: not set</button>
       <span class="spacer"></span>
+      <button id="btn-print" class="ib" title="Print (Ctrl+P)" aria-label="Print"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 9V3h10v6"/><rect x="3" y="9" width="18" height="8" rx="1.5"/><path d="M7 14h10v7H7z"/><path d="M17.5 12h.01"/></svg></button>
       <button id="btn-rename" class="ib" title="Rename sheets from the title block (Number - Title)" aria-label="Rename sheets"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="8.5" r="1.3"/></svg></button>
       <button id="btn-extract" class="ib" title="Extract sheets to a new PDF (Ctrl+E)" aria-label="Extract sheets"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H6v18h12V7z"/><path d="M14 3v4h4"/><path d="M9 14h6M12.5 11.5L15 14l-2.5 2.5"/></svg><b id="extract-n" class="badge" hidden></b></button>
       <button id="btn-combine" class="ib" title="Combine PDFs into one file" aria-label="Combine PDFs"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="8" height="10" rx="1"/><rect x="13" y="3" width="8" height="10" rx="1"/><path d="M7 13v2a2 2 0 0 0 2 2h1.5M17 13v2a2 2 0 0 1-2 2h-1.5"/><path d="M12 17v4M10 19.5l2 2 2-2"/></svg></button>
@@ -154,6 +155,31 @@
         </div>
       </form>
     </dialog>
+    <dialog id="print-dialog">
+      <form method="dialog">
+        <h2>Print</h2>
+        <p class="muted" id="print-doc"></p>
+        <div class="print-pages">
+          <label><input type="radio" name="print-pages" value="all" checked /> All pages</label>
+          <label><input type="radio" name="print-pages" value="current" /> Current page <span id="print-current" class="muted"></span></label>
+          <label id="print-sel-row"><input type="radio" name="print-pages" value="selected" /> Selected pages <span id="print-sel" class="muted"></span></label>
+          <label><input type="radio" name="print-pages" value="range" /> Pages <input id="print-range" type="text" spellcheck="false" autocomplete="off" placeholder="e.g. 1-3, 7" /></label>
+        </div>
+        <label for="print-quality">Quality</label>
+        <select id="print-quality">
+          <option value="standard" selected>Standard: letter / tabloid, faster</option>
+          <option value="high">High: large-format plots (24×36), slower</option>
+        </select>
+        <label class="check" id="print-marks-row"><input type="checkbox" id="print-marks" checked /> Include unsaved markups</label>
+        <p class="muted">Paper size, printer and copies are chosen in the next window.</p>
+        <p id="print-status" class="muted"></p>
+        <p id="print-error" class="error"></p>
+        <div class="buttons">
+          <button id="print-cancel" value="cancel" formnovalidate>Cancel</button>
+          <button id="print-go" value="go" class="primary">Print…</button>
+        </div>
+      </form>
+    </dialog>
     <dialog id="extract-dialog">
       <form method="dialog">
         <h2>Extract sheets</h2>
@@ -233,6 +259,7 @@
       </form>
     </dialog>
     <div id="toasts"></div>
+    <div id="print-root" aria-hidden="true"></div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

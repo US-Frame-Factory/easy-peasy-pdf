@@ -69,6 +69,10 @@ everyday markup and measuring tools, plus in-place edits of the drawing's own te
 - **Area** – click the corners of a room or region; click the first corner again, double-click or
   press Enter to close it (Backspace removes the last corner, Esc cancels). The shape is shaded and
   labelled with its area using the page scale: sq ft (whole or 0.1), sq in, sq yd, m² or acres.
+- **Print** – the printer button or Ctrl+P: all pages, the current page, selected pages or a
+  range, with unsaved markups drawn in. Standard quality suits letter / tabloid; High is for
+  large-format plots. Paper orientation follows the sheets; paper size, printer and copies are
+  picked in the system print window.
 - **Save** – Ctrl+S writes the markups into the PDF as standard annotations (Square, Circle, Ink,
   FreeText, Line, Polygon) that Bluebeam and Acrobat show and can edit; Ctrl+Shift+S saves a copy. It's an
   *incremental* save: the original bytes are kept and only the new annotations and their pages are

@@ -436,3 +436,29 @@ body.space-pan .viewer { cursor: grab !important; }
 .combine-actions { display: flex; align-items: center; gap: 12px; }
 label.check { display: flex; align-items: center; gap: 8px; margin-top: 12px; }
 label.check input { width: auto; margin: 0; }
+
+/* ---------- printing ---------- */
+#print-dialog { width: min(460px, 92vw); }
+#print-dialog .print-pages { display: grid; gap: 6px; margin: 8px 0 12px; }
+#print-dialog .print-pages label { display: flex; align-items: center; gap: 8px; }
+#print-dialog label[hidden] { display: none; }
+#print-dialog .print-pages input[type="radio"] { width: auto; margin: 0; }
+#print-dialog .print-pages input[type="text"] { flex: 1; margin: 0; }
+#print-dialog select { width: 100%; margin: 6px 0; }
+#print-root { display: none; }
+@media print {
+  html, body { height: auto !important; overflow: visible !important; background: #fff !important; }
+  body > *:not(#print-root) { display: none !important; }
+  #print-root { display: block; }
+  #print-root .pp {
+    height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    break-after: page;
+    page-break-after: always;
+    overflow: hidden;
+  }
+  #print-root .pp:last-child { break-after: auto; page-break-after: auto; }
+  #print-root img { max-width: 100%; max-height: 100%; object-fit: contain; }
+}
