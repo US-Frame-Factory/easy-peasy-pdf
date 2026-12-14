@@ -5,10 +5,10 @@
 // with zoom for free). Ctrl+S writes them into the PDF as annotations.
 
 import { api, DocInfo } from './api';
-import { formatLength, getScale, NumberFormat } from './measure';
+import { AreaFormat, formatArea, formatLength, getScale, NumberFormat, polygonArea } from './measure';
 import type { Viewer } from './viewer';
 
-export type Kind = 'pen' | 'highlight' | 'rect' | 'ellipse' | 'text' | 'callout' | 'measure';
+export type Kind = 'pen' | 'highlight' | 'rect' | 'ellipse' | 'text' | 'callout' | 'measure' | 'area';
 export type Tool = 'pan' | 'select-text' | 'snapshot' | 'calibrate' | 'edit-text' | Kind;
 
 export type FontName = 'helvetica' | 'times' | 'courier';
@@ -24,6 +24,7 @@ export interface Style {
   size: number;
   opacity: number;
   format: NumberFormat;
+  areaFormat: AreaFormat;
 }
 
 export interface Markup {
@@ -33,7 +34,7 @@ export interface Markup {
   pts: [number, number][];
   box?: [number, number, number, number];
   text: string;
-  /** Measure: length in real inches. */
+  /** Measure: length in real inches. Area: real square inches. */
   value?: number;
   style: Style;
 }
@@ -77,13 +78,14 @@ const TEXT_BASE = { font: 'helvetica' as FontName, bold: false, italic: false, u
 
 // Sized for full-size plan sheets (e.g. 36"x24"): readable at "fit width".
 const DEFAULTS: Record<Kind, Omit<Style, keyof typeof TEXT_BASE>> = {
-  pen: { color: '#ff0000', textColor: '#ff0000', width: 3, size: 28, opacity: 1, format: 'ftinfrac' },
-  highlight: { color: '#ffe600', textColor: '#000000', width: 20, size: 28, opacity: 0.4, format: 'ftinfrac' },
-  rect: { color: '#ff0000', textColor: '#ff0000', width: 3, size: 28, opacity: 1, format: 'ftinfrac' },
-  ellipse: { color: '#ff0000', textColor: '#ff0000', width: 3, size: 28, opacity: 1, format: 'ftinfrac' },
-  text: { color: '#ff0000', textColor: '#ff0000', width: 1.5, size: 28, opacity: 1, format: 'ftinfrac' },
-  callout: { color: '#ff0000', textColor: '#ff0000', width: 1.5, size: 28, opacity: 1, format: 'ftinfrac' },
-  measure: { color: '#ff0000', textColor: '#ff0000', width: 6, size: 40, opacity: 1, format: 'ftinfrac' },
+  pen: { color: '#ff0000', textColor: '#ff0000', width: 3, size: 28, opacity: 1, format: 'ftinfrac', areaFormat: 'sqft' },
+  highlight: { color: '#ffe600', textColor: '#000000', width: 20, size: 28, opacity: 0.4, format: 'ftinfrac', areaFormat: 'sqft' },
+  rect: { color: '#ff0000', textColor: '#ff0000', width: 3, size: 28, opacity: 1, format: 'ftinfrac', areaFormat: 'sqft' },
+  ellipse: { color: '#ff0000', textColor: '#ff0000', width: 3, size: 28, opacity: 1, format: 'ftinfrac', areaFormat: 'sqft' },
+  text: { color: '#ff0000', textColor: '#ff0000', width: 1.5, size: 28, opacity: 1, format: 'ftinfrac', areaFormat: 'sqft' },
+  callout: { color: '#ff0000', textColor: '#ff0000', width: 1.5, size: 28, opacity: 1, format: 'ftinfrac', areaFormat: 'sqft' },
+  measure: { color: '#ff0000', textColor: '#ff0000', width: 6, size: 40, opacity: 1, format: 'ftinfrac', areaFormat: 'sqft' },
+  area: { color: '#0050ff', textColor: '#0050ff', width: 4, size: 40, opacity: 1, format: 'ftinfrac', areaFormat: 'sqft' },
 };
 
 export const KIND_NAMES: Record<Kind, string> = {
@@ -94,6 +96,7 @@ export const KIND_NAMES: Record<Kind, string> = {
   text: 'Text',
   callout: 'Callout',
   measure: 'Measure',
+  area: 'Area',
 };
 
 export const isKind = (t: string): t is Kind => t in DEFAULTS;
@@ -181,6 +184,12 @@ function bbox(m: Markup): [number, number, number, number] {
     xs.push(m.box[0], m.box[0] + m.box[2]);
     ys.push(m.box[1], m.box[1] + m.box[3]);
   }
+  if (m.kind === 'area' && m.pts.length) {
+    const [cx, cy] = polygonLabelAt(m.pts);
+    const half = textWidth(measureText(m), m.style) / 2;
+    xs.push(cx - half, cx + half);
+    ys.push(cy - m.style.size, cy + m.style.size * 0.4);
+  }
   const pad = m.style.width / 2 + (m.kind === 'measure' ? m.style.size + 6 : 0);
   return [Math.min(...xs) - pad, Math.min(...ys) - pad, Math.max(...xs) + pad, Math.max(...ys) + pad];
 }
@@ -209,6 +218,12 @@ function hitDist(m: Markup, p: Pt): number {
       const mid: Pt = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
       return Math.min(segDist(p, a, b) - m.style.width / 2, Math.hypot(p[0] - mid[0], p[1] - mid[1]) - m.style.size);
     }
+    case 'area': {
+      if (m.pts.length >= 3 && inPolygon(p, m.pts)) return 0;
+      let d = Infinity;
+      for (let i = 0; i < m.pts.length; i++) d = Math.min(d, segDist(p, m.pts[i], m.pts[(i + 1) % m.pts.length]));
+      return Math.max(0, d - m.style.width / 2);
+    }
     case 'text':
     case 'callout': {
       if (m.box && inBox(m.box)) return 0;
@@ -221,6 +236,34 @@ function hitDist(m: Markup, p: Pt): number {
       return p[0] >= x0 && p[0] <= x1 && p[1] >= y0 && p[1] <= y1 ? 0 : Infinity;
     }
   }
+}
+
+function inPolygon(p: Pt, pts: Pt[]): boolean {
+  let inside = false;
+  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+    const [xi, yi] = pts[i];
+    const [xj, yj] = pts[j];
+    if (yi > p[1] !== yj > p[1] && p[0] < ((xj - xi) * (p[1] - yi)) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
+
+/** Where an area's label goes: the polygon's centroid (vertex average if degenerate). */
+export function polygonLabelAt(pts: Pt[]): Pt {
+  let [a, cx, cy] = [0, 0, 0];
+  for (let i = 0; i < pts.length; i++) {
+    const [x0, y0] = pts[i];
+    const [x1, y1] = pts[(i + 1) % pts.length];
+    const c = x0 * y1 - x1 * y0;
+    a += c;
+    cx += (x0 + x1) * c;
+    cy += (y0 + y1) * c;
+  }
+  if (Math.abs(a) < 1e-6) {
+    const n = Math.max(1, pts.length);
+    return [pts.reduce((s, p) => s + p[0], 0) / n, pts.reduce((s, p) => s + p[1], 0) / n];
+  }
+  return [cx / (3 * a), cy / (3 * a)];
 }
 
 function calloutFrom(m: Markup): Pt {
@@ -246,7 +289,8 @@ function fitBox(text: string, style: Style): [number, number] {
 }
 
 export function measureText(m: Markup): string {
-  return m.value === undefined ? m.text : formatLength(m.value, m.style.format);
+  if (m.value === undefined) return m.text;
+  return m.kind === 'area' ? formatArea(m.value, m.style.areaFormat ?? 'sqft') : formatLength(m.value, m.style.format);
 }
 
 // ---------- SVG drawing ----------
@@ -331,8 +375,19 @@ function drawMarkup(g: SVGGElement, m: Markup) {
       t.textContent = measureText(m);
       break;
     }
+    case 'area': {
+      if (!m.pts.length) break;
+      el('polygon', { points: m.pts.map((p) => p.join(',')).join(' '), ...stroke, fill: s.color, 'fill-opacity': AREA_FILL * s.opacity }, g);
+      const [cx, cy] = polygonLabelAt(m.pts);
+      const t = el('text', { ...textAttrs(cx, cy + s.size * 0.35), 'text-anchor': 'middle' }, g);
+      t.textContent = measureText(m);
+      break;
+    }
   }
 }
+
+/** Fill opacity of an area (times the markup's opacity); matches pdfwrite.rs. */
+const AREA_FILL = 0.15;
 
 // ---------- controller ----------
 
@@ -504,6 +559,11 @@ export class Markups {
     if (!isKind(d.tool)) return;
     const m = this.fromDraft(d, this.draftInfo!, true);
     if (m) drawMarkup(el('g', {}, svg) as SVGGElement, m);
+    if (d.tool === 'area' && d.pts.length) {
+      // The first corner: click it again to close the shape.
+      const r = Math.max(4, this.styles.area.width * 1.5);
+      el('circle', { class: 'area-start', cx: d.pts[0][0], cy: d.pts[0][1], r, fill: '#ffffff', stroke: this.styles.area.color, 'stroke-width': Math.max(1.5, r / 3) }, svg);
+    }
   }
 
   // ----- tools & styles -----
@@ -633,6 +693,45 @@ export class Markups {
     if (t) this.refresh(t.info, t.page);
   }
 
+  /** An area is being drawn. */
+  drawingArea(): boolean {
+    return this.draft?.tool === 'area';
+  }
+
+  /** Backspace while drawing an area: drop the last corner. */
+  removeAreaPoint() {
+    const d = this.draft;
+    const info = this.draftInfo;
+    if (d?.tool !== 'area' || !info) return;
+    if (d.pts.length <= 1) return this.cancelDraft();
+    d.pts.pop();
+    d.a = d.pts[d.pts.length - 1];
+    this.refresh(info, d.page);
+  }
+
+  /** Enter / double-click / clicking the first corner: close the shape. */
+  async finishArea() {
+    const d = this.draft;
+    const info = this.draftInfo;
+    if (d?.tool !== 'area' || !info) return;
+    this.draft = null;
+    this.draftInfo = null;
+    this.refresh(info, d.page);
+    if (d.pts.length < 3 || polygonArea(d.pts) < 1) {
+      this.hooks.toast('Click at least three corners to measure an area.');
+      return;
+    }
+    if (getScale(info.path, d.page) === null) {
+      const s = await this.hooks.needScale(info, d.page);
+      if (s === null) return;
+    }
+    const m = this.fromDraft(d, info, false);
+    if (m) {
+      this.add(info, m);
+      this.select(info, m.id);
+    }
+  }
+
   cancelDraft() {
     const d = this.draft;
     const info = this.draftInfo;
@@ -690,6 +789,28 @@ export class Markups {
     }
 
     const pending = this.draft;
+    if (pending?.tool === 'area' && this.draftInfo === info) {
+      // Next corner of an area (or the first corner again to close it).
+      e.preventDefault();
+      e.stopPropagation();
+      const at2 = viewer.pageAt(e.clientX, e.clientY, pending.page);
+      if (!at2) return;
+      const [pw, ph] = info.pages[pending.page];
+      let p2: Pt = [Math.max(0, Math.min(pw, at2.x)), Math.max(0, Math.min(ph, at2.y))];
+      if (e.shiftKey) p2 = this.constrain(pending, p2);
+      const k = viewer.cssScale();
+      const first = pending.pts[0];
+      const last = pending.pts[pending.pts.length - 1];
+      const closeTol = Math.max(10, this.styles.area.width * 1.5 * k);
+      if (pending.pts.length >= 3 && Math.hypot(p2[0] - first[0], p2[1] - first[1]) * k <= closeTol) return void this.finishArea();
+      // Clicking the last corner again (a double-click) finishes the shape.
+      if (Math.hypot(p2[0] - last[0], p2[1] - last[1]) * k < 4) return void this.finishArea();
+      pending.pts.push(p2);
+      pending.a = p2;
+      pending.b = p2;
+      this.refresh(info, pending.page);
+      return;
+    }
     if (pending?.awaiting && this.draftInfo === info) {
       // Second click of a click-click line.
       e.preventDefault();
@@ -724,7 +845,7 @@ export class Markups {
     }
     if (this.tool !== 'select-text') this.clearTextSel();
     if (this.selected) this.select(null, null);
-    this.draft = { tool: this.tool, page: at.page, a: p, b: p, pts: [p] };
+    this.draft = { tool: this.tool, page: at.page, a: p, b: p, pts: [p], awaiting: this.tool === 'area' || undefined };
     this.draftInfo = info;
     this.refresh(info, at.page);
   }
@@ -769,7 +890,7 @@ export class Markups {
       const s = Math.max(Math.abs(dx), Math.abs(dy));
       return [d.a[0] + Math.sign(dx || 1) * s, d.a[1] + Math.sign(dy || 1) * s];
     }
-    if (d.tool === 'measure' || d.tool === 'calibrate' || d.tool === 'callout') {
+    if (d.tool === 'measure' || d.tool === 'calibrate' || d.tool === 'callout' || d.tool === 'area') {
       const ang = Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) * (Math.PI / 4);
       const len = Math.hypot(dx, dy);
       return [d.a[0] + Math.cos(ang) * len, d.a[1] + Math.sin(ang) * len];
@@ -875,6 +996,13 @@ export class Markups {
         const lenPt = Math.hypot(d.b[0] - d.a[0], d.b[1] - d.a[1]);
         const value = s === null ? undefined : lenPt * s;
         return { ...base, pts: [d.a, d.b], value, text: s === null ? 'set scale' : formatLength(value!, style.format) };
+      }
+      case 'area': {
+        // While drawing, the pointer is the next corner.
+        const pts = preview && (d.b[0] !== d.a[0] || d.b[1] !== d.a[1]) ? [...d.pts, d.b] : d.pts.slice();
+        const s = getScale(info.path, d.page);
+        const value = s === null ? undefined : polygonArea(pts) * s * s;
+        return { ...base, pts, value, text: s === null ? 'set scale' : formatArea(value!, style.areaFormat) };
       }
       default:
         return null;

@@ -371,6 +371,14 @@ unsafe fn add_markup(b: &dyn PdfiumLibraryBindings, doc: FPDF_DOCUMENT, page: FP
             cx.text(&label, mx, my, ang, s.size, &s.text_color, s.opacity, true);
             ("Length Measurement", label)
         }
+        "area" if m.pts.len() >= 3 => {
+            cx.path(&m.pts, true, None, Some((s.color.as_str(), s.opacity * crate::pdfwrite::AREA_FILL)));
+            cx.path(&m.pts, true, Some(stroke), None);
+            let (lx, ly) = crate::pdfwrite::polygon_label_at(&m.pts);
+            let label = pdf_text(&m.text);
+            cx.text(&label, lx, ly + s.size * 0.35, 0.0, s.size, &s.text_color, s.opacity, true);
+            ("Area Measurement", label)
+        }
         _ => {
             b.FPDFPage_CloseAnnot(annot);
             return Ok(());

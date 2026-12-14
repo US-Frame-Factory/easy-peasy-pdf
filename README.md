@@ -58,7 +58,7 @@ everyday markup and measuring tools, plus in-place edits of the drawing's own te
   can't be edited.
 - **Markups** – pen, highlighter, rectangle, ellipse, text box and callout (arrow + text), from the
   tool rail on the left (one-key shortcuts: V pan, X select text, G snapshot, D edit text, P pen, H highlight,
-  R rectangle, E ellipse, T text, C callout, M measure, K calibrate). The properties bar shows the
+  R rectangle, E ellipse, T text, C callout, M measure, A area, K calibrate). The properties bar shows the
   style of the current tool or selected markup: colour swatches + colour picker, line width,
   font (Helvetica / Times / Courier), bold / italic / underline, text size, opacity. Pan tool: click a markup to select,
   drag to move, Delete to remove, double-click a text box to edit. Ctrl+Z / Ctrl+Y undo / redo.
@@ -66,8 +66,11 @@ everyday markup and measuring tools, plus in-place edits of the drawing's own te
   clicking both ends of a known dimension (the calibration panel doesn't block panning / zooming,
   so you can double-check the line); then click two points (or drag) to measure. Number formats: 148.1in, 148⅛in,
   12.34ft, 12⅜ft, 12'4.1", 12'4⅛". Shift keeps lines at 0/45/90°. Scales are remembered per file.
+- **Area** – click the corners of a room or region; click the first corner again, double-click or
+  press Enter to close it (Backspace removes the last corner, Esc cancels). The shape is shaded and
+  labelled with its area using the page scale: sq ft (whole or 0.1), sq in, sq yd, m² or acres.
 - **Save** – Ctrl+S writes the markups into the PDF as standard annotations (Square, Circle, Ink,
-  FreeText, Line) that Bluebeam and Acrobat show and can edit; Ctrl+Shift+S saves a copy. It's an
+  FreeText, Line, Polygon) that Bluebeam and Acrobat show and can edit; Ctrl+Shift+S saves a copy. It's an
   *incremental* save: the original bytes are kept and only the new annotations and their pages are
   appended, so stamped/digitally-signed sets keep a valid signature. You're asked before closing
   with unsaved markups.

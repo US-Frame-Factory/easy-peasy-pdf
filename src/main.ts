@@ -6,7 +6,7 @@ import { formatRanges, parseRanges } from './ranges';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { initUpdates } from './updates';
 import { FontName, isKind, Kind, KIND_NAMES, Markups, marksOf, measureText, pendingCount, Tool } from './markup';
-import { FORMATS, getScale, NumberFormat, parseLength, PRESETS, scaleLabel, setScale } from './measure';
+import { AREA_FORMATS, AreaFormat, FORMATS, getScale, NumberFormat, parseLength, PRESETS, scaleLabel, setScale } from './measure';
 import { DocState, Mode, Viewer } from './viewer';
 import { feedbackConfigured, flushOutbox, OfflineError, sendFeatureRequest } from './feedback';
 import { initDisplay, paper, setPaper } from './display';
@@ -976,7 +976,7 @@ async function saveDoc(d: DocInfo, opts: SaveOpts | boolean = {}): Promise<boole
     if (!picked) return false;
     dest = /\.pdf$/i.test(picked) ? picked : `${picked}.pdf`;
   }
-  const payload = mk.markups.map((m) => ({ ...m, text: m.kind === 'measure' ? measureText(m) : m.text }));
+  const payload = mk.markups.map((m) => ({ ...m, text: m.kind === 'measure' || m.kind === 'area' ? measureText(m) : m.text }));
   const edits = mk.edits.map((e) => ({ page: e.page, index: e.index, orig: e.orig, text: e.text }));
   const what = [
     payload.length ? `${payload.length} markup${payload.length === 1 ? '' : 's'}` : '',
@@ -1173,15 +1173,19 @@ const SHOW: Record<Kind, string[]> = {
   text: ['color', 'textColor', 'width', 'font', 'size', 'opacity'],
   callout: ['color', 'textColor', 'width', 'font', 'size', 'opacity'],
   measure: ['color', 'textColor', 'width', 'font', 'size', 'opacity', 'format'],
+  area: ['color', 'textColor', 'width', 'font', 'size', 'opacity', 'areaFormat'],
 };
 const HINTS: Record<string, string> = {
   'select-text': 'Drag a box around text, then Ctrl+C to copy',
   snapshot: 'Drag a box to copy that area (with markups) as an image',
+  area: 'Click each corner · click the first corner, double-click or press Enter to close · Backspace undoes a corner · Shift = 0/45/90°',
   calibrate: 'Click both ends of a dimension you know, then type its length',
   'edit-text': "Click a line of the drawing's own text to change it · Enter keeps it, Esc cancels · clear it to delete · written into the PDF on Save",
 };
 const fmtSel = $<HTMLSelectElement>('p-format');
 for (const f of FORMATS) fmtSel.add(new Option(f.example, f.id));
+const areaFmtSel = $<HTMLSelectElement>('p-areaFormat');
+for (const f of AREA_FORMATS) areaFmtSel.add(new Option(f.example, f.id));
 
 for (const box of document.querySelectorAll<HTMLElement>('#props .swatches')) {
   const key = box.dataset.for as 'color' | 'textColor';
@@ -1224,6 +1228,7 @@ function renderProps() {
   $('p-opacity-v').textContent = `${Math.round(s.opacity * 100)}%`;
   $<HTMLSelectElement>('p-font').value = s.font;
   fmtSel.value = s.format;
+  areaFmtSel.value = s.areaFormat ?? 'sqft';
   $('p-bold').classList.toggle('on', s.bold);
   $('p-italic').classList.toggle('on', s.italic);
   $('p-underline').classList.toggle('on', s.underline);
@@ -1249,6 +1254,7 @@ propInput('p-size', 'change', (v) => Number(v) >= 4 && marks.setStyle({ size: Nu
 propInput('p-opacity', 'input', (v) => marks.setStyle({ opacity: Number(v) / 100 }));
 propInput('p-font', 'change', (v) => marks.setStyle({ font: v as FontName }));
 propInput('p-format', 'change', (v) => marks.setStyle({ format: v as NumberFormat }));
+propInput('p-areaFormat', 'change', (v) => marks.setStyle({ areaFormat: v as AreaFormat }));
 for (const k of ['bold', 'italic', 'underline'] as const) {
   $(`p-${k}`).onclick = () => {
     const cur = marks.currentStyle();
@@ -1443,6 +1449,10 @@ window.addEventListener('keydown', (e) => {
   } else if (mod && key === 'c' && !inField && marks.textSel) {
     e.preventDefault();
     marks.copySelection();
+  } else if (!inField && marks.drawingArea() && (e.key === 'Enter' || e.key === 'Backspace')) {
+    e.preventDefault();
+    if (e.key === 'Enter') void marks.finishArea();
+    else marks.removeAreaPoint();
   } else if ((e.key === 'Delete' || e.key === 'Backspace') && !inField && marks.selected) {
     e.preventDefault();
     marks.deleteSelected();

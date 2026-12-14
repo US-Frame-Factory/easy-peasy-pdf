@@ -78,6 +78,7 @@
         <button data-tool="callout" data-key="C" title="Callout: drag from the point to where the text goes (C)"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="10" y="3" width="11" height="8" rx="1"/><path d="M10 9L4 20"/><path d="M4 20l1-4M4 20l4-2"/></svg><span>Callout</span></button>
         <span class="rsep"></span>
         <button data-tool="measure" data-key="M" title="Measure: click two points (or drag). Shift = 0/45/90° (M)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17L17 3l4 4L7 21z"/><path d="M7 13l2 2M10 10l2 2M13 7l2 2"/></svg><span>Measure</span></button>
+        <button data-tool="area" data-key="A" title="Area: click the corners of a room or region; click the first corner, double-click or Enter to close (A)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6l9-2 7 7-3 9-11-2z" fill="currentColor" fill-opacity=".18"/><circle cx="4" cy="6" r="1.4"/><circle cx="13" cy="4" r="1.4"/><circle cx="20" cy="11" r="1.4"/><circle cx="17" cy="20" r="1.4"/><circle cx="6" cy="18" r="1.4"/></svg><span>Area</span></button>
         <button data-tool="calibrate" data-key="K" title="Calibrate the scale: click both ends of a known dimension (K)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16"/><path d="M4 7v10M20 7v10"/><path d="M9 9l-3 3 3 3M15 9l3 3-3 3"/></svg><span>Calibrate</span></button>
         <span class="spacer"></span>
         <button id="btn-feature" class="feature-btn" title="Request a feature: tell us what you'd like Quick Fast PDF to do"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.5 10.9c.6.4 1 1.1 1 1.8V16h5v-.3c0-.7.4-1.4 1-1.8A6 6 0 0 0 12 3z"/></svg><span>Request<br />a feature</span></button>
@@ -95,6 +96,7 @@
         <div class="pgroup" data-p="size"><span class="plabel">Size</span><input type="number" id="p-size" min="4" max="300" step="1" /></div>
         <div class="pgroup" data-p="opacity"><span class="plabel">Opacity</span><input type="range" id="p-opacity" min="5" max="100" step="5" /><span id="p-opacity-v" class="num">100%</span></div>
         <div class="pgroup" data-p="format"><span class="plabel">Format</span><select id="p-format"></select></div>
+        <div class="pgroup" data-p="areaFormat"><span class="plabel">Units</span><select id="p-areaFormat"></select></div>
         <span class="spacer"></span>
         <button id="p-delete" hidden title="Delete the selected markup (Delete)">Delete</button>
       </div>

@@ -176,3 +176,49 @@ export function setScale(path: string, page: number | 'all', inPerPt: number) {
 
 // Fallback when localStorage is unavailable.
 const memo = new Map<string, Stored>();
+
+// ---------- areas ----------
+
+export type AreaFormat = 'sqft' | 'sqft1' | 'sqin' | 'sqyd' | 'sqm' | 'acre';
+
+export const AREA_FORMATS: { id: AreaFormat; example: string }[] = [
+  { id: 'sqft', example: '1,234 sq ft' },
+  { id: 'sqft1', example: '1,234.5 sq ft' },
+  { id: 'sqin', example: '177,696 sq in' },
+  { id: 'sqyd', example: '137.1 sq yd' },
+  { id: 'sqm', example: '114.6 m²' },
+  { id: 'acre', example: '0.028 acres' },
+];
+
+const num = (v: number, digits: number) => v.toLocaleString('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits });
+
+/** Formats an area given in real square inches. */
+export function formatArea(sqIn: number, fmt: AreaFormat): string {
+  const x = Math.abs(sqIn);
+  switch (fmt) {
+    case 'sqft1':
+      return `${num(x / 144, 1)} sq ft`;
+    case 'sqin':
+      return `${num(x, 0)} sq in`;
+    case 'sqyd':
+      return `${num(x / 1296, 1)} sq yd`;
+    case 'sqm':
+      return `${num(x * 0.00064516, 1)} m²`;
+    case 'acre':
+      return `${num(x / 144 / 43560, 3)} acres`;
+    case 'sqft':
+    default:
+      return `${num(x / 144, x / 144 < 10 ? 1 : 0)} sq ft`;
+  }
+}
+
+/** Polygon area (shoelace), in the square of the points' units. */
+export function polygonArea(pts: [number, number][]): number {
+  let a = 0;
+  for (let i = 0; i < pts.length; i++) {
+    const [x0, y0] = pts[i];
+    const [x1, y1] = pts[(i + 1) % pts.length];
+    a += x0 * y1 - x1 * y0;
+  }
+  return Math.abs(a) / 2;
+}

@@ -324,6 +324,27 @@ fn text_box(ap: &mut Ap, m: &Markup) {
     }
 }
 
+/// Fill opacity of an area (times the markup's opacity); matches AREA_FILL in markup.ts.
+pub(crate) const AREA_FILL: f32 = 0.15;
+
+/// Where an area's label goes: the polygon's centroid (vertex average if degenerate).
+pub(crate) fn polygon_label_at(pts: &[Pt]) -> (f32, f32) {
+    let (mut a, mut cx, mut cy) = (0.0f32, 0.0f32, 0.0f32);
+    for i in 0..pts.len() {
+        let [x0, y0] = pts[i];
+        let [x1, y1] = pts[(i + 1) % pts.len()];
+        let c = x0 * y1 - x1 * y0;
+        a += c;
+        cx += (x0 + x1) * c;
+        cy += (y0 + y1) * c;
+    }
+    if a.abs() < 1e-6 {
+        let n = pts.len().max(1) as f32;
+        return (pts.iter().map(|p| p[0]).sum::<f32>() / n, pts.iter().map(|p| p[1]).sum::<f32>() / n);
+    }
+    (cx / (3.0 * a), cy / (3.0 * a))
+}
+
 /// Builds one annotation: (annotation dictionary without /AP /P, appearance content, uses text?).
 fn build(m: &Markup, map: PageMap) -> Option<(Dictionary, Ap)> {
     let s = &m.style;
@@ -422,6 +443,33 @@ fn build(m: &Markup, map: PageMap) -> Option<(Dictionary, Ap)> {
             d.set("Contents", text_string(&m.text));
             d.set("Subj", "Length Measurement");
         }
+        "area" if m.pts.len() >= 3 => {
+            // Translucent fill (GS1), outline, and the area at the centroid.
+            let [fr, fg, fb] = rgb(&s.color);
+            ap.ops += &format!("q /GS1 gs {} {} {} rg\n", f(fr), f(fg), f(fb));
+            for (i, p) in m.pts.iter().enumerate() {
+                let (x, y) = ap.pt(*p, s.width);
+                ap.ops += &format!("{} {} {}\n", f(x), f(y), if i == 0 { "m" } else { "l" });
+            }
+            ap.ops += "h f\nQ\n";
+            ap.polyline(&m.pts, true, s, s.width, false);
+            let (cx, cy) = polygon_label_at(&m.pts);
+            ap.text(&m.text, cx, cy + s.size * 0.35, 0.0, s, true);
+            let mut verts = Vec::new();
+            for p in &m.pts {
+                let (x, y) = user(*p);
+                verts.push(Object::Real(x));
+                verts.push(Object::Real(y));
+            }
+            d.set("Subtype", "Polygon");
+            d.set("Vertices", verts);
+            d.set("IT", "PolygonDimension");
+            d.set("C", color);
+            d.set("IC", vec![r.into(), g.into(), b.into()]);
+            d.set("BS", bs);
+            d.set("Contents", text_string(&m.text));
+            d.set("Subj", "Area Measurement");
+        }
         _ => return None,
     }
     if ap.bbox[0] > ap.bbox[2] {
@@ -468,7 +516,10 @@ pub fn save(src: Vec<u8>, dest: &str, author: &str, date: &str, markups: &[Marku
             let b = ap.bbox;
             let rect: Vec<Object> = b.iter().map(|v| Object::Real(*v)).collect();
             let mut res = dictionary! {
-                "ExtGState" => dictionary! { "GS0" => dictionary! { "Type" => "ExtGState", "CA" => m.style.opacity.clamp(0.0, 1.0), "ca" => m.style.opacity.clamp(0.0, 1.0) } },
+                "ExtGState" => dictionary! {
+                    "GS0" => dictionary! { "Type" => "ExtGState", "CA" => m.style.opacity.clamp(0.0, 1.0), "ca" => m.style.opacity.clamp(0.0, 1.0) },
+                    "GS1" => dictionary! { "Type" => "ExtGState", "ca" => (m.style.opacity * AREA_FILL).clamp(0.0, 1.0) },
+                },
             };
             if !ap.fonts.is_empty() {
                 let mut fd = Dictionary::new();
