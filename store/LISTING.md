@@ -10,14 +10,15 @@ Quick Fast PDF
 
 | Field | Value |
 |---|---|
-| Package URL | `https://github.com/US-Frame-Factory/easy-peasy-pdf/releases/download/v0.10.0/QuickFastPDF-setup.exe` |
+| Package URL | `https://www.quickfastpdf.com/downloads/0.10.0/QuickFastPDF-setup.exe` |
 | Architecture | x64 |
 | App type | EXE |
 | Installer parameters (silent) | `/S` |
 | Language | English (United States) |
 
-- Use the link **with the version number** (not `/latest/`): the Store requires the file at a
-  URL never to change. For a new release, swap `v0.10.0` for the new tag.
+- The Store needs a versioned link that doesn't redirect (GitHub release links redirect), so the
+  installer is also hosted on the website: `site/public/downloads/<version>/QuickFastPDF-setup.exe`.
+  For a new Store version, copy the new signed installer there, deploy, and update the URL.
 - The installer is signed by **US Frame Factory** (Azure Artifact Signing) and installs per user,
   without admin rights. The app updates itself from GitHub releases.
 - Installer return codes: leave the defaults.
