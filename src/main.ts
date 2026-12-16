@@ -26,11 +26,21 @@ function toast(msg: string, err = false, ms = 4000) {
 
 // ---------- documents & panes ----------
 //
-// `docs` are the open files (one tab each). The window shows one or two panes
-// (split screen); each pane has its own viewer and its own view state (zoom,
-// scroll, mode, selection) per document, so both panes can show the same file.
+// `docs` are the open files; `tabs` are what the tab bar shows. A file can have several
+// tabs (Duplicate tab): they share the file's markups, edits, undo history and saves, and
+// each has its own view. The window shows one or two panes (split screen); each pane has
+// its own viewer and its own view state (zoom, scroll, mode, selection) per tab.
 
 const docs: DocInfo[] = [];
+
+interface Tab {
+  key: number;
+  info: DocInfo;
+}
+const tabs: Tab[] = [];
+let tabSeq = 0;
+const newTab = (info: DocInfo): Tab => ({ key: ++tabSeq, info });
+const tabsOf = (info: DocInfo) => tabs.filter((t) => t.info === info);
 
 const marks = new Markups({
   toast: (m, err) => toast(m, err),
@@ -55,8 +65,10 @@ class Pane {
   head: HTMLDivElement;
   scroller: HTMLDivElement;
   viewer: Viewer;
+  /** View state per tab (by tab key). */
   views = new Map<number, DocState>();
   current: DocState | null = null;
+  tab: Tab | null = null;
 
   constructor() {
     this.el = document.createElement('div');
@@ -90,8 +102,9 @@ class Pane {
     marks.attach(this.viewer, this.scroller);
   }
 
-  stateFor(info: DocInfo, like?: DocState | null): DocState {
-    let s = this.views.get(info.id);
+  stateFor(tab: Tab, like?: DocState | null): DocState {
+    const info = tab.info;
+    let s = this.views.get(tab.key);
     if (!s) {
       s = {
         info,
@@ -104,15 +117,17 @@ class Pane {
         selected: new Set(),
         anchor: null,
       };
-      this.views.set(info.id, s);
+      this.views.set(tab.key, s);
     }
+    s.info = info;
     return s;
   }
 
-  show(info: DocInfo | null, like?: DocState | null) {
-    const s = info ? this.stateFor(info, like) : null;
+  show(tab: Tab | null, like?: DocState | null) {
+    const s = tab ? this.stateFor(tab, like) : null;
     // Showing nothing always clears the viewer (the last file may just have closed).
     if (this.current === s && s) return;
+    this.tab = tab;
     this.current = s;
     this.viewer.show(s);
     this.renderHead();
@@ -123,7 +138,7 @@ class Pane {
     this.head.textContent = '';
     const name = document.createElement('span');
     name.className = 'name';
-    name.textContent = s ? s.info.name : 'No file — click a tab to show it here';
+    name.textContent = s && this.tab ? tabTitle(this.tab) : 'No file — click a tab to show it here';
     this.head.appendChild(name);
     if (s) {
       const p = this.viewer.currentPage();
@@ -135,9 +150,9 @@ class Pane {
     }
   }
 
-  forget(info: DocInfo) {
-    this.views.delete(info.id);
-    this.viewer.forget(info.id);
+  forget(tab: Tab) {
+    this.views.delete(tab.key);
+    if (!tabs.some((t) => t.info === tab.info)) this.viewer.forget(tab.info.id);
   }
 
   destroy() {
@@ -190,7 +205,7 @@ function setSplit(mode: 'off' | 'v' | 'h') {
       const first = focused;
       const second = addPane();
       // Start the new pane on the same file and page, like Bluebeam.
-      second.show(first.current?.info ?? null, first.current);
+      second.show(first.tab, first.current);
       if (first.current) {
         const page = first.viewer.currentPage();
         requestAnimationFrame(() => second.viewer.scrollToPage(page));
@@ -290,51 +305,57 @@ function updateToolbar() {
 function renderTabs() {
   const bar = $('tabs');
   bar.textContent = '';
-  const cur = active()?.info;
-  const elsewhere = new Set(panes.filter((p) => p !== focused && p.current).map((p) => p.current!.info.id));
-  for (const d of docs) {
+  const cur = focused.tab;
+  const elsewhere = new Set(panes.filter((p) => p !== focused && p.tab).map((p) => p.tab!.key));
+  for (const tab of tabs) {
+    const d = tab.info;
     const t = document.createElement('div');
-    t.className = d === cur ? 'tab on' : elsewhere.has(d.id) ? 'tab other' : 'tab';
-    t.title = d.path;
+    t.className = tab === cur ? 'tab on' : elsewhere.has(tab.key) ? 'tab other' : 'tab';
+    const copies = tabsOf(d).length;
+    t.title = copies > 1 ? `${d.path}\nOpen in ${copies} tabs: markups and edits show in all of them` : d.path;
     const name = document.createElement('span');
     name.className = 'name';
     const dirty = !!(d.marks?.dirty && pendingCount(d.marks));
-    name.textContent = dirty ? `● ${d.name}` : d.name;
-    if (dirty) t.title = `${d.path}\nUnsaved markups (Ctrl+S to save)`;
+    name.textContent = dirty ? `● ${tabTitle(tab)}` : tabTitle(tab);
+    if (dirty) t.title += '\nUnsaved markups (Ctrl+S to save)';
     const x = document.createElement('button');
     x.className = 'x';
     x.textContent = '×';
     x.title = 'Close (Ctrl+W)';
     x.onclick = (e) => {
       e.stopPropagation();
-      requestClose(d);
+      requestCloseTab(tab);
     };
     t.onmousedown = (e) => {
       if (e.button === 1) {
         e.preventDefault();
-        requestClose(d);
+        requestCloseTab(tab);
       }
     };
     t.onclick = () => {
       if (tabDragged) return;
-      activate(d);
+      activate(tab);
     };
-    t.onpointerdown = (e) => e.button === 0 && !(e.target as Element).closest('.x') && startTabDrag(e, t, d);
+    t.oncontextmenu = (e) => {
+      e.preventDefault();
+      openTabMenu(tab, e.clientX, e.clientY);
+    };
+    t.onpointerdown = (e) => e.button === 0 && !(e.target as Element).closest('.x') && startTabDrag(e, t, tab);
     t.append(name, x);
     bar.appendChild(t);
-    if (d === cur) requestAnimationFrame(() => t.scrollIntoView({ block: 'nearest', inline: 'nearest' }));
+    if (tab === cur) requestAnimationFrame(() => t.scrollIntoView({ block: 'nearest', inline: 'nearest' }));
   }
 }
 
 // Drag a tab sideways to change the order of the open files.
 let tabDragged = false;
-function startTabDrag(e: PointerEvent, tab: HTMLElement, d: DocInfo) {
+function startTabDrag(e: PointerEvent, tab: HTMLElement, d: Tab) {
   const bar = $('tabs');
   const x0 = e.clientX;
   let dragging = false;
   let target = -1;
   tabDragged = false;
-  const tabs = () => [...bar.querySelectorAll<HTMLElement>('.tab')];
+  const tabEls = () => [...bar.querySelectorAll<HTMLElement>('.tab')];
   const move = (ev: PointerEvent) => {
     if (!dragging) {
       if (Math.abs(ev.clientX - x0) < 6) return;
@@ -345,7 +366,7 @@ function startTabDrag(e: PointerEvent, tab: HTMLElement, d: DocInfo) {
     }
     tab.style.transform = `translateX(${ev.clientX - x0}px)`;
     // Insertion point: before the first tab whose middle is right of the pointer.
-    const list = tabs();
+    const list = tabEls();
     target = list.length;
     for (let i = 0; i < list.length; i++) {
       const r = list[i].getBoundingClientRect();
@@ -367,12 +388,12 @@ function startTabDrag(e: PointerEvent, tab: HTMLElement, d: DocInfo) {
     if (!dragging) return;
     tabDragged = true;
     setTimeout(() => (tabDragged = false), 0);
-    const from = docs.indexOf(d);
+    const from = tabs.indexOf(d);
     let to = target < 0 ? from : target;
     if (to > from) to--;
     if (from >= 0 && to !== from) {
-      docs.splice(from, 1);
-      docs.splice(to, 0, d);
+      tabs.splice(from, 1);
+      tabs.splice(to, 0, d);
     }
     renderTabs();
   };
@@ -383,37 +404,98 @@ function startTabDrag(e: PointerEvent, tab: HTMLElement, d: DocInfo) {
 
 /** Moves the active tab left (-1) or right (+1). */
 function moveTab(dir: number) {
-  const d = active()?.info;
+  const d = focused.tab;
   if (!d) return;
-  const i = docs.indexOf(d);
-  const j = Math.max(0, Math.min(docs.length - 1, i + dir));
+  const i = tabs.indexOf(d);
+  const j = Math.max(0, Math.min(tabs.length - 1, i + dir));
   if (i < 0 || i === j) return;
-  docs.splice(i, 1);
-  docs.splice(j, 0, d);
+  tabs.splice(i, 1);
+  tabs.splice(j, 0, d);
   renderTabs();
 }
 
-/** Show a document in the focused pane. */
-function activate(d: DocInfo | null) {
-  if (active()?.info !== d) focused.show(d);
+/** Tab label: the file name, numbered when the file is open in more than one tab. */
+function tabTitle(tab: Tab): string {
+  const same = tabsOf(tab.info);
+  return same.length > 1 ? `${tab.info.name} (${same.indexOf(tab) + 1})` : tab.info.name;
+}
+
+/** A tab of this file: the focused pane's, else the first one. */
+function tabFor(info: DocInfo): Tab | null {
+  if (focused.tab?.info === info) return focused.tab;
+  return tabs.find((t) => t.info === info) ?? null;
+}
+
+/** Opens another tab of the same file, right after it, at the same page and zoom. */
+function duplicateTab(tab: Tab) {
+  const copy = newTab(tab.info);
+  tabs.splice(tabs.indexOf(tab) + 1, 0, copy);
+  const from = panes.find((p) => p.tab === tab);
+  const like = from?.current ?? null;
+  const page = from ? from.viewer.currentPage() : 0;
+  activate(copy, like);
+  requestAnimationFrame(() => viewer().scrollToPage(page));
+  toast('Opened another tab of this file: markups and edits show in both.', false, 3500);
+}
+
+const tabMenu = document.createElement('div');
+tabMenu.className = 'menu tab-menu';
+tabMenu.hidden = true;
+document.body.appendChild(tabMenu);
+window.addEventListener('pointerdown', (e) => {
+  if (!tabMenu.hidden && !tabMenu.contains(e.target as Node)) tabMenu.hidden = true;
+});
+window.addEventListener('blur', () => (tabMenu.hidden = true));
+
+function openTabMenu(tab: Tab, x: number, y: number) {
+  tabMenu.textContent = '';
+  const item = (label: string, run: () => void) => {
+    const b = document.createElement('button');
+    b.textContent = label;
+    b.onclick = () => {
+      tabMenu.hidden = true;
+      run();
+    };
+    tabMenu.appendChild(b);
+  };
+  item('Duplicate tab (Ctrl+Shift+D)', () => duplicateTab(tab));
+  item('Close tab (Ctrl+W)', () => requestCloseTab(tab));
+  const others = tabs.filter((t) => t !== tab);
+  if (others.length) item('Close other tabs', () => void closeTabs(others));
+  tabMenu.hidden = false;
+  const r = tabMenu.getBoundingClientRect();
+  tabMenu.style.left = `${Math.min(x, innerWidth - r.width - 8)}px`;
+  tabMenu.style.top = `${Math.min(y, innerHeight - r.height - 8)}px`;
+}
+
+/** Show a tab in the focused pane. */
+function activate(d: Tab | null, like?: DocState | null) {
+  if (focused.tab !== d) focused.show(d, like);
   renderTabs();
   updateToolbar();
   if (searchOpen()) runSearch(true);
   focused.scroller.focus({ preventScroll: true });
 }
 
-function closeDoc(d: DocInfo) {
-  const i = docs.indexOf(d);
+/** Closes one tab; the file itself closes with its last tab. */
+function closeTab(tab: Tab) {
+  const i = tabs.indexOf(tab);
   if (i < 0) return;
-  docs.splice(i, 1);
-  api.closeDoc(d.id).catch(() => {});
-  const next = docs[Math.min(i, docs.length - 1)] ?? null;
+  tabs.splice(i, 1);
+  const d = tab.info;
+  if (!tabs.some((t) => t.info === d)) {
+    const k = docs.indexOf(d);
+    if (k >= 0) docs.splice(k, 1);
+    api.closeDoc(d.id).catch(() => {});
+  }
+  const next = tabs[Math.min(i, tabs.length - 1)] ?? null;
   for (const p of panes) {
-    const showing = p.current?.info === d;
-    p.forget(d);
+    const showing = p.tab === tab;
+    p.forget(tab);
     if (showing) {
       p.current = null;
-      p.viewer.doc = null; // don't save scroll of a closed doc
+      p.tab = null;
+      p.viewer.doc = null; // don't save scroll of a closed tab
       p.show(next);
     }
   }
@@ -425,6 +507,7 @@ function closeDoc(d: DocInfo) {
 const opening = new Set<string>();
 
 async function openPaths(paths: string[]) {
+  let alreadyOpen: DocInfo | null = null;
   const pdfs = paths.filter((p) => /\.pdf$/i.test(p));
   if (paths.length && !pdfs.length) toast('Only PDF files can be opened.', true);
   // Open in parallel, but add tabs in the order the files were given.
@@ -432,7 +515,10 @@ async function openPaths(paths: string[]) {
     pdfs.map(async (path): Promise<DocInfo | null> => {
       const norm = path.toLowerCase();
       const existing = docs.find((d) => d.path.toLowerCase() === norm);
-      if (existing) return existing;
+      if (existing) {
+        alreadyOpen = existing;
+        return existing;
+      }
       if (opening.has(norm)) return null;
       opening.add(norm);
       try {
@@ -451,15 +537,18 @@ async function openPaths(paths: string[]) {
       }
     }),
   );
-  let first: DocInfo | null = null;
+  let first: Tab | null = null;
   for (const d of results) {
     if (!d) continue;
+    let tab = tabFor(d);
     if (!docs.includes(d)) docs.push(d);
-    first ??= d;
+    if (!tab) tabs.push((tab = newTab(d)));
+    first ??= tab;
   }
   renderTabs();
   updateToolbar();
   if (first) activate(first);
+  if (alreadyOpen && pdfs.length === 1) toast('That file is already open. To view it in another tab too, right-click its tab → Duplicate tab (Ctrl+Shift+D).', false, 5000);
 }
 
 async function openWithDialog() {
@@ -628,7 +717,7 @@ function gotoHit(i: number) {
   const d = docs.find((x) => x.id === h.doc);
   if (!d) return;
   if (active()?.info !== d) {
-    focused.show(d);
+    focused.show(tabFor(d));
     renderTabs();
   }
   pushHighlights();
@@ -1011,22 +1100,23 @@ function replaceDoc(old: DocInfo, info: DocInfo) {
   const i = docs.indexOf(old);
   if (i >= 0) docs[i] = info;
   else docs.push(info);
+  let mine = tabsOf(old);
+  if (!mine.length) tabs.push(...(mine = [newTab(info)]));
+  for (const t of mine) t.info = info;
   for (const p of panes) {
-    const st = p.views.get(old.id);
-    p.views.delete(old.id);
-    if (st) {
-      st.info = info;
-      p.views.set(info.id, st);
+    for (const t of mine) {
+      const v = p.views.get(t.key);
+      if (v) v.info = info;
     }
-    if (p.current?.info === info || st === p.current) {
-      if (st) {
-        // Keep where the user was looking (the state only holds it after a tab switch).
-        st.scrollTop = p.scroller.scrollTop;
-        st.scrollLeft = p.scroller.scrollLeft;
-      }
+    const st = p.tab && mine.includes(p.tab) ? p.current : null;
+    if (st) {
+      // Keep where the user was looking (the state only holds it after a tab switch).
+      st.scrollTop = p.scroller.scrollTop;
+      st.scrollLeft = p.scroller.scrollLeft;
+      const tab = p.tab;
       p.current = null;
       p.viewer.doc = null; // keep the saved scroll position in `st`
-      p.show(info, st);
+      p.show(tab, st);
     }
   }
   api.closeDoc(old.id).catch(() => {});
@@ -1047,16 +1137,22 @@ function askUnsaved(text: string): Promise<'save' | 'discard' | 'cancel'> {
   });
 }
 
-async function requestClose(d: DocInfo) {
-  const n = unsavedCount(d);
+/** Closes a tab, asking about unsaved markups when it is the file's last tab. Resolves false if cancelled. */
+async function requestCloseTab(tab: Tab): Promise<boolean> {
+  const d = tab.info;
+  const n = tabsOf(d).length === 1 ? unsavedCount(d) : 0;
   if (n) {
     const r = await askUnsaved(`${d.name} has ${n} unsaved markup${n === 1 ? '' : 's'}. Save them into the PDF?`);
-    if (r === 'cancel') return;
-    if (r === 'save' && !(await saveDoc(d))) return;
-    // after a save the doc was replaced; close whatever now holds its path
-    d = docs.find((x) => x.path === d.path) ?? d;
+    if (r === 'cancel') return false;
+    if (r === 'save' && !(await saveDoc(d))) return false;
+    // after a save the tab holds the re-opened file
   }
-  closeDoc(d);
+  closeTab(tab);
+  return true;
+}
+
+async function closeTabs(list: Tab[]) {
+  for (const t of list) if (tabs.includes(t) && !(await requestCloseTab(t))) return;
 }
 
 getCurrentWindow()
@@ -1467,7 +1563,7 @@ window.addEventListener('keydown', (e) => {
     document.body.classList.add('space-pan');
   } else if (mod && key === 'w') {
     e.preventDefault();
-    if (d) requestClose(d.info);
+    if (focused.tab) requestCloseTab(focused.tab);
   } else if (mod && key === 'i' && !e.shiftKey) {
     e.preventDefault();
     setPaper(paper === 'invert' ? 'normal' : 'invert');
@@ -1477,8 +1573,8 @@ window.addEventListener('keydown', (e) => {
     moveTab(e.key === 'PageUp' ? -1 : 1);
   } else if (mod && e.key === 'Tab') {
     e.preventDefault();
-    const cur = d?.info;
-    if (docs.length && cur) activate(docs[(docs.indexOf(cur) + (e.shiftKey ? docs.length - 1 : 1)) % docs.length]);
+    const t = focused.tab;
+    if (tabs.length && t) activate(tabs[(tabs.indexOf(t) + (e.shiftKey ? tabs.length - 1 : 1)) % tabs.length]);
   } else if (mod && key === 'h' && e.shiftKey) {
     // Flip the split between side by side and top / bottom.
     e.preventDefault();
@@ -1497,6 +1593,9 @@ window.addEventListener('keydown', (e) => {
   } else if (mod && key === 'p') {
     e.preventDefault();
     openPrint();
+  } else if (mod && e.shiftKey && key === 'd') {
+    e.preventDefault();
+    if (focused.tab) duplicateTab(focused.tab);
   } else if (mod && key === 'e') {
     e.preventDefault();
     openExtract();

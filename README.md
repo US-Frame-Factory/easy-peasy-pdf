@@ -72,6 +72,10 @@ Website and download: [quickfastpdf.com](https://www.quickfastpdf.com).
 - **Area** – click the corners of a room or region; click the first corner again, double-click or
   press Enter to close it (Backspace removes the last corner, Esc cancels). The shape is shaded and
   labelled with its area using the page scale: sq ft (whole or 0.1), sq in, sq yd, m² or acres.
+- **Same file in several tabs** – right-click a tab → Duplicate tab (Ctrl+Shift+D) to open the
+  file again in its own tab, e.g. the floor plan and a detail sheet of one set side by side in
+  tabs. Each tab keeps its own page and zoom; markups, text edits, undo and Save are shared, so a
+  change in one tab shows in the other. Closing a tab only closes the file with its last tab.
 - **Print** – the printer button or Ctrl+P: all pages, the current page, selected pages or a
   range, with unsaved markups drawn in. Standard quality suits letter / tabloid; High is for
   large-format plots. Paper orientation follows the sheets; paper size, printer and copies are
