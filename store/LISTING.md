@@ -66,6 +66,8 @@ Built to stay up: every sheet is drawn by its own background worker, so one odd 
 
 100% free, no account, no ads, no tracking. Your files never leave your computer.
 
+Made by US Frame Factory, an on-demand manufacturer of cold-formed steel framing: https://usframefactory.com
+
 ### What's new in this version
 Quick Fast PDF is now digitally signed by US Frame Factory.
 

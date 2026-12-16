@@ -5,6 +5,9 @@
 A minimal, fast, crash-resistant desktop PDF viewer for big construction plan sets, with the
 everyday markup and measuring tools, plus in-place edits of the drawing's own text.
 
+Made by [US Frame Factory](https://usframefactory.com/), an on-demand manufacturer of cold-formed steel framing.
+Website and download: [quickfastpdf.com](https://www.quickfastpdf.com).
+
 ## What it does
 
 - **Opens huge, heavy vector plan PDFs fast** – pages are rendered as 512 px tiles, only for
