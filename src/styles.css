@@ -192,6 +192,28 @@ button.chip[hidden] { display: none; }
 .tab.drop-before::before { left: -3px; }
 .tab.drop-after::after { right: -3px; }
 body.tab-dragging, body.tab-dragging * { cursor: grabbing !important; }
+.tab.grouped { box-shadow: inset 0 -3px 0 var(--g); }
+.tab.grouped.on { box-shadow: inset 0 3px 0 var(--g); }
+.tab-group {
+  flex: none; align-self: center; margin: 0 2px 3px 6px; padding: 2px 9px; border-radius: 6px; cursor: pointer;
+  background: var(--g); color: #fff; font-size: 12px; font-weight: 600; white-space: nowrap; max-width: 200px;
+  overflow: hidden; text-overflow: ellipsis; user-select: none;
+}
+.tab-group:hover { filter: brightness(1.1); }
+.tab-group.collapsed { opacity: 0.9; }
+.menu-sep { height: 1px; background: var(--line); margin: 4px 2px; }
+.menu input.group-name { width: auto; margin: 4px 6px 6px; }
+.group-colors { display: flex; flex-wrap: wrap; gap: 6px; padding: 2px 8px 6px; }
+.menu .gsw { width: 20px; height: 20px; min-height: 0; padding: 0; border-radius: 50%; border: 2px solid transparent; }
+.menu .gsw.on { border-color: var(--text); box-shadow: inset 0 0 0 2px var(--menu); }
+#groups-menu { min-width: 300px; max-width: 380px; }
+.groups-empty { font-size: 13px; padding: 4px 10px 8px; margin: 0; }
+.group-row { display: flex; align-items: center; }
+.group-row .group-open { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; }
+.group-row .gname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
+.group-row .muted { font-size: 12px; white-space: nowrap; }
+.gdot { width: 10px; height: 10px; border-radius: 50%; flex: none; }
+.group-row .x { width: auto; flex: none; padding: 4px 8px; color: var(--muted); }
 
 /* ---------- toolbar ---------- */
 #toolbar {

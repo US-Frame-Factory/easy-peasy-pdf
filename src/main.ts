@@ -36,6 +36,8 @@ const docs: DocInfo[] = [];
 interface Tab {
   key: number;
   info: DocInfo;
+  /** Tab group id, if the tab is in a group. */
+  group?: string;
 }
 const tabs: Tab[] = [];
 let tabSeq = 0;
@@ -307,10 +309,20 @@ function renderTabs() {
   bar.textContent = '';
   const cur = focused.tab;
   const elsewhere = new Set(panes.filter((p) => p !== focused && p.tab).map((p) => p.tab!.key));
+  let prevGroup: string | undefined;
   for (const tab of tabs) {
     const d = tab.info;
+    const g = tab.group ? groupById(tab.group) : undefined;
+    if (g && tab.group !== prevGroup) bar.appendChild(groupChip(g));
+    prevGroup = tab.group;
+    // A collapsed group hides its tabs, except the one being viewed.
+    if (g?.collapsed && tab !== cur) continue;
     const t = document.createElement('div');
     t.className = tab === cur ? 'tab on' : elsewhere.has(tab.key) ? 'tab other' : 'tab';
+    if (g) {
+      t.classList.add('grouped');
+      t.style.setProperty('--g', GROUP_COLORS[g.color]);
+    }
     const copies = tabsOf(d).length;
     t.title = copies > 1 ? `${d.path}\nOpen in ${copies} tabs: markups and edits show in all of them` : d.path;
     const name = document.createElement('span');
@@ -394,6 +406,7 @@ function startTabDrag(e: PointerEvent, tab: HTMLElement, d: Tab) {
     if (from >= 0 && to !== from) {
       tabs.splice(from, 1);
       tabs.splice(to, 0, d);
+      afterMove(d);
     }
     renderTabs();
   };
@@ -411,6 +424,7 @@ function moveTab(dir: number) {
   if (i < 0 || i === j) return;
   tabs.splice(i, 1);
   tabs.splice(j, 0, d);
+  afterMove(d);
   renderTabs();
 }
 
@@ -429,6 +443,7 @@ function tabFor(info: DocInfo): Tab | null {
 /** Opens another tab of the same file, right after it, at the same page and zoom. */
 function duplicateTab(tab: Tab) {
   const copy = newTab(tab.info);
+  copy.group = tab.group;
   tabs.splice(tabs.indexOf(tab) + 1, 0, copy);
   const from = panes.find((p) => p.tab === tab);
   const like = from?.current ?? null;
@@ -458,18 +473,449 @@ function openTabMenu(tab: Tab, x: number, y: number) {
     };
     tabMenu.appendChild(b);
   };
+  item('Add tab to new group', () => newGroup([tab]));
+  for (const g of openGroups()) {
+    if (g.id !== tab.group) item(`Add to group “${g.name}”`, () => addToGroup(tab, g));
+  }
+  if (tab.group) item('Remove from group', () => removeFromGroup(tab));
+  menuSep(tabMenu);
   item('Duplicate tab (Ctrl+Shift+D)', () => duplicateTab(tab));
   item('Close tab (Ctrl+W)', () => requestCloseTab(tab));
   const others = tabs.filter((t) => t !== tab);
   if (others.length) item('Close other tabs', () => void closeTabs(others));
-  tabMenu.hidden = false;
-  const r = tabMenu.getBoundingClientRect();
-  tabMenu.style.left = `${Math.min(x, innerWidth - r.width - 8)}px`;
-  tabMenu.style.top = `${Math.min(y, innerHeight - r.height - 8)}px`;
+  placeMenu(tabMenu, x, y);
 }
+
+function menuSep(menu: HTMLElement) {
+  const hr = document.createElement('div');
+  hr.className = 'menu-sep';
+  menu.appendChild(hr);
+}
+
+function placeMenu(menu: HTMLElement, x: number, y: number) {
+  menu.hidden = false;
+  const r = menu.getBoundingClientRect();
+  menu.style.left = `${Math.max(8, Math.min(x, innerWidth - r.width - 8))}px`;
+  menu.style.top = `${Math.max(8, Math.min(y, innerHeight - r.height - 8))}px`;
+}
+
+// ---------- tab groups ----------
+//
+// Like Chrome: a named, coloured group of tabs (e.g. a job's Arch, Structural and Specs).
+// Click the group's label to collapse / expand it. Groups are remembered (in
+// localStorage, by file path), so "Close group" closes its files and the Groups menu
+// opens them all again later, even after a restart.
+
+const GROUP_COLORS = {
+  grey: '#5f6368',
+  blue: '#1a73e8',
+  red: '#d93025',
+  yellow: '#e8a400',
+  green: '#188038',
+  pink: '#d01884',
+  purple: '#9334e6',
+  cyan: '#007b83',
+  orange: '#e8710a',
+} as const;
+type GroupColor = keyof typeof GROUP_COLORS;
+
+interface Group {
+  id: string;
+  name: string;
+  color: GroupColor;
+  collapsed: boolean;
+  /** Files of the group, in tab order (kept while the group is closed). */
+  paths: string[];
+}
+
+const GROUPS_KEY = 'qfp.groups';
+let groups: Group[] = [];
+try {
+  const raw = JSON.parse(localStorage.getItem(GROUPS_KEY) || '[]');
+  if (Array.isArray(raw)) {
+    groups = raw
+      .filter((g) => g && typeof g.id === 'string' && Array.isArray(g.paths))
+      .map((g) => ({
+        id: g.id,
+        name: String(g.name ?? 'Group'),
+        color: (g.color in GROUP_COLORS ? g.color : 'blue') as GroupColor,
+        collapsed: false,
+        paths: g.paths.filter((x: unknown) => typeof x === 'string'),
+      }));
+  }
+} catch {
+  /* no saved groups */
+}
+
+function saveGroups() {
+  try {
+    localStorage.setItem(GROUPS_KEY, JSON.stringify(groups.map(({ id, name, color, paths }) => ({ id, name, color, paths }))));
+  } catch {
+    /* storage unavailable: groups last for this session */
+  }
+}
+
+const groupById = (id: string) => groups.find((g) => g.id === id);
+const groupTabs = (g: Group) => tabs.filter((t) => t.group === g.id);
+const openGroups = () => groups.filter((g) => groupTabs(g).length > 0);
+/** True while "Close group" closes its tabs (the group keeps its files). */
+let closingGroup = false;
+
+/** Records a group's files from its open tabs; a group whose last tab was closed or removed is dropped. */
+function syncGroup(g: Group | undefined) {
+  if (!g || closingGroup) return;
+  const open = groupTabs(g);
+  if (open.length) {
+    g.paths = [...new Set(open.map((t) => t.info.path))];
+  } else {
+    groups = groups.filter((x) => x !== g);
+  }
+  saveGroups();
+  renderGroupsMenu();
+}
+
+/** Keeps each group's tabs next to each other (in the order the group first appears). */
+function normalizeTabs() {
+  const out: Tab[] = [];
+  const done = new Set<string>();
+  for (const t of tabs) {
+    if (!t.group) out.push(t);
+    else if (!done.has(t.group)) {
+      done.add(t.group);
+      out.push(...tabs.filter((x) => x.group === t.group));
+    }
+  }
+  tabs.splice(0, tabs.length, ...out);
+}
+
+/** After a tab was moved: dropped inside a group it joins it, moved out of its group it leaves. */
+function afterMove(t: Tab) {
+  const i = tabs.indexOf(t);
+  const prev = tabs[i - 1]?.group;
+  const next = tabs[i + 1]?.group;
+  const old = t.group;
+  if (prev && prev === next) t.group = prev;
+  else if (t.group && prev !== t.group && next !== t.group) t.group = undefined;
+  normalizeTabs();
+  if (old !== t.group) {
+    syncGroup(old ? groupById(old) : undefined);
+    syncGroup(t.group ? groupById(t.group) : undefined);
+  }
+}
+
+function folderName(path: string): string {
+  const parts = path.split(/[\\/]/).filter(Boolean);
+  return parts.length > 1 ? parts[parts.length - 2] : '';
+}
+
+/** Puts tabs in a new group (named after their folder, e.g. the job) and lets the user rename it. */
+function newGroup(list: Tab[]) {
+  if (!list.length) return;
+  const used = new Set(groups.map((g) => g.color));
+  const color = (Object.keys(GROUP_COLORS) as GroupColor[]).find((c) => c !== 'grey' && !used.has(c)) ?? 'blue';
+  let name = folderName(list[0].info.path) || `Group ${groups.length + 1}`;
+  if (groups.some((g) => g.name === name)) name = `${name} ${groups.length + 1}`;
+  const g: Group = { id: `g${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, name, color, collapsed: false, paths: [] };
+  groups.push(g);
+  const first = tabs.indexOf(list[0]);
+  for (const t of list) t.group = g.id;
+  // The group sits where its first tab was.
+  const rest = tabs.filter((t) => !list.includes(t));
+  rest.splice(Math.min(first, rest.length), 0, ...list);
+  tabs.splice(0, tabs.length, ...rest);
+  normalizeTabs();
+  syncGroup(g);
+  renderTabs();
+  const chip = $('tabs').querySelector<HTMLElement>(`.tab-group[data-g="${g.id}"]`);
+  if (chip) {
+    const r = chip.getBoundingClientRect();
+    openGroupMenu(g, r.left, r.bottom + 4, true);
+  }
+}
+
+function addToGroup(t: Tab, g: Group) {
+  const old = t.group ? groupById(t.group) : undefined;
+  t.group = g.id;
+  // Move it to the end of the group.
+  tabs.splice(tabs.indexOf(t), 1);
+  const members = groupTabs(g);
+  tabs.splice(members.length ? tabs.indexOf(members[members.length - 1]) + 1 : tabs.length, 0, t);
+  g.collapsed = false;
+  syncGroup(old);
+  syncGroup(g);
+  renderTabs();
+}
+
+function removeFromGroup(t: Tab) {
+  const g = t.group ? groupById(t.group) : undefined;
+  if (!g) return;
+  // It goes just after the group.
+  const members = groupTabs(g);
+  tabs.splice(tabs.indexOf(t), 1);
+  t.group = undefined;
+  const last = members.filter((x) => x !== t).pop();
+  tabs.splice(last ? tabs.indexOf(last) + 1 : tabs.length, 0, t);
+  syncGroup(g);
+  renderTabs();
+}
+
+function ungroup(g: Group) {
+  for (const t of groupTabs(g)) t.group = undefined;
+  groups = groups.filter((x) => x !== g);
+  saveGroups();
+  renderGroupsMenu();
+  renderTabs();
+}
+
+function setCollapsed(g: Group, collapsed: boolean) {
+  g.collapsed = collapsed;
+  const cur = focused.tab;
+  if (collapsed && cur?.group === g.id) {
+    // Like Chrome: switch to the nearest tab outside the group.
+    const i = tabs.indexOf(cur);
+    const outside = tabs.filter((t) => t.group !== g.id && !(t.group && groupById(t.group)?.collapsed));
+    const pick = outside.sort((a, b) => Math.abs(tabs.indexOf(a) - i) - Math.abs(tabs.indexOf(b) - i))[0];
+    if (pick) return activate(pick);
+  }
+  renderTabs();
+}
+
+/** Closes all the group's tabs; the group stays in the Groups menu to open again. */
+async function closeGroup(g: Group) {
+  const list = groupTabs(g);
+  g.paths = [...new Set(list.map((t) => t.info.path))];
+  saveGroups();
+  closingGroup = true;
+  try {
+    for (const t of list) if (tabs.includes(t) && !(await requestCloseTab(t))) break;
+  } finally {
+    closingGroup = false;
+  }
+  g.collapsed = false;
+  renderTabs();
+  renderGroupsMenu();
+  if (!groupTabs(g).length) toast(`Closed “${g.name}”. Open it again from the Groups menu.`, false, 3500);
+}
+
+/** Forgets a group (its open tabs stay open, ungrouped). */
+function deleteGroup(g: Group) {
+  ungroup(g);
+}
+
+/** Opens (or shows) a group's files as its tabs. */
+async function openGroup(g: Group) {
+  const open = groupTabs(g);
+  if (open.length) {
+    g.collapsed = false;
+    activate(open[0]);
+    return;
+  }
+  const loaded = await loadDocs(g.paths);
+  const list: Tab[] = [];
+  for (const d of loaded) {
+    if (!d) continue;
+    if (!docs.includes(d)) docs.push(d);
+    // A file already open in an ungrouped tab moves into the group; one open in another
+    // group gets its own tab here (the tabs share its markups).
+    const loose = tabs.find((t) => t.info === d && !t.group && !list.includes(t));
+    const t = loose ?? newTab(d);
+    if (loose) tabs.splice(tabs.indexOf(loose), 1);
+    t.group = g.id;
+    list.push(t);
+  }
+  if (!list.length) return toast(`None of the files in “${g.name}” could be opened.`, true);
+  g.collapsed = false;
+  tabs.push(...list);
+  renderTabs();
+  updateToolbar();
+  activate(list[0]);
+  renderGroupsMenu();
+}
+
+/** Opens files into a group. */
+async function openIntoGroup(g: Group) {
+  const sel = await openDialog({ multiple: true, filters: [{ name: 'PDF', extensions: ['pdf', 'PDF'] }] });
+  if (!sel) return;
+  const loaded = await loadDocs(Array.isArray(sel) ? sel : [sel]);
+  let first: Tab | null = null;
+  for (const d of loaded) {
+    if (!d) continue;
+    if (!docs.includes(d)) docs.push(d);
+    let t = groupTabs(g).find((x) => x.info === d) ?? null;
+    if (!t) {
+      const ungrouped = tabs.find((x) => x.info === d && !x.group);
+      t = ungrouped ?? newTab(d);
+      if (!ungrouped) tabs.push(t);
+      addToGroup(t, g);
+    }
+    first ??= t;
+  }
+  updateToolbar();
+  if (first) activate(first);
+}
+
+function groupChip(g: Group): HTMLElement {
+  const chip = document.createElement('div');
+  chip.className = g.collapsed ? 'tab-group collapsed' : 'tab-group';
+  chip.dataset.g = g.id;
+  chip.style.setProperty('--g', GROUP_COLORS[g.color]);
+  const n = groupTabs(g).length;
+  chip.textContent = g.collapsed ? `${g.name} · ${n}` : g.name;
+  chip.title = `${g.name}: ${n} tab${n === 1 ? '' : 's'}. Click to ${g.collapsed ? 'expand' : 'collapse'}; right-click for options.`;
+  chip.onclick = () => setCollapsed(g, !g.collapsed);
+  chip.oncontextmenu = (e) => {
+    e.preventDefault();
+    openGroupMenu(g, e.clientX, e.clientY);
+  };
+  return chip;
+}
+
+function openGroupMenu(g: Group, x: number, y: number, rename = false) {
+  tabMenu.textContent = '';
+  const name = document.createElement('input');
+  name.type = 'text';
+  name.className = 'group-name';
+  name.value = g.name;
+  name.placeholder = 'Group name (e.g. job name)';
+  name.setAttribute('aria-label', 'Group name');
+  const commit = () => {
+    const v = name.value.trim();
+    if (v && v !== g.name) {
+      g.name = v;
+      saveGroups();
+      renderTabs();
+      renderGroupsMenu();
+    }
+  };
+  name.addEventListener('input', () => {
+    const v = name.value.trim();
+    if (v) {
+      g.name = v;
+      saveGroups();
+      renderTabs();
+    }
+  });
+  name.addEventListener('change', commit);
+  name.addEventListener('keydown', (e) => {
+    e.stopPropagation();
+    if (e.key === 'Enter' || e.key === 'Escape') {
+      commit();
+      tabMenu.hidden = true;
+    }
+  });
+  tabMenu.appendChild(name);
+  const sw = document.createElement('div');
+  sw.className = 'group-colors';
+  for (const c of Object.keys(GROUP_COLORS) as GroupColor[]) {
+    const b = document.createElement('button');
+    b.className = c === g.color ? 'gsw on' : 'gsw';
+    b.style.background = GROUP_COLORS[c];
+    b.title = c;
+    b.setAttribute('aria-label', `Colour ${c}`);
+    b.onclick = () => {
+      g.color = c;
+      saveGroups();
+      renderTabs();
+      renderGroupsMenu();
+      for (const o of sw.children) o.classList.toggle('on', o === b);
+    };
+    sw.appendChild(b);
+  }
+  tabMenu.appendChild(sw);
+  menuSep(tabMenu);
+  const item = (label: string, run: () => void) => {
+    const b = document.createElement('button');
+    b.textContent = label;
+    b.onclick = () => {
+      tabMenu.hidden = true;
+      run();
+    };
+    tabMenu.appendChild(b);
+  };
+  item(g.collapsed ? 'Expand group' : 'Collapse group', () => setCollapsed(g, !g.collapsed));
+  item('Open PDFs into this group…', () => void openIntoGroup(g));
+  item('Ungroup', () => ungroup(g));
+  item('Close group (keep it in Groups)', () => void closeGroup(g));
+  placeMenu(tabMenu, x, y);
+  if (rename) {
+    name.focus();
+    name.select();
+  }
+}
+
+// Groups menu (toolbar): every remembered group, open or closed.
+const groupsBtn = $<HTMLButtonElement>('btn-groups');
+const groupsMenu = $('groups-menu');
+
+function renderGroupsMenu() {
+  groupsMenu.textContent = '';
+  const h = document.createElement('div');
+  h.className = 'menu-h';
+  h.textContent = 'Tab groups';
+  groupsMenu.appendChild(h);
+  if (!groups.length) {
+    const p = document.createElement('p');
+    p.className = 'muted groups-empty';
+    p.textContent = 'Right-click a tab → Add tab to new group to keep a job’s plan sets together (Arch, Structural, Specs…). Groups are remembered, so you can close one and open it again later.';
+    groupsMenu.appendChild(p);
+  }
+  for (const g of groups) {
+    const row = document.createElement('div');
+    row.className = 'group-row';
+    const open = groupTabs(g).length > 0;
+    const b = document.createElement('button');
+    b.className = 'group-open';
+    const dot = document.createElement('span');
+    dot.className = 'gdot';
+    dot.style.background = GROUP_COLORS[g.color];
+    const label = document.createElement('span');
+    label.className = 'gname';
+    label.textContent = g.name;
+    const meta = document.createElement('span');
+    meta.className = 'muted';
+    meta.textContent = `${g.paths.length} file${g.paths.length === 1 ? '' : 's'}${open ? ' · open' : ''}`;
+    b.append(dot, label, meta);
+    b.title = g.paths.join('\n');
+    b.onclick = () => {
+      groupsMenu.hidden = true;
+      void openGroup(g);
+    };
+    const x = document.createElement('button');
+    x.className = 'x';
+    x.textContent = '×';
+    x.title = open ? 'Forget this group (its tabs stay open)' : 'Forget this group';
+    x.onclick = (e) => {
+      e.stopPropagation();
+      deleteGroup(g);
+    };
+    row.append(b, x);
+    groupsMenu.appendChild(row);
+  }
+  const loose = tabs.filter((t) => !t.group);
+  if (loose.length > 1) {
+    const all = document.createElement('button');
+    all.textContent = `Group the ${loose.length} ungrouped tabs`;
+    all.onclick = () => {
+      groupsMenu.hidden = true;
+      newGroup(loose);
+    };
+    groupsMenu.appendChild(all);
+  }
+}
+
+groupsBtn.onclick = (e) => {
+  e.stopPropagation();
+  renderGroupsMenu();
+  groupsMenu.hidden = !groupsMenu.hidden;
+};
+window.addEventListener('pointerdown', (e) => {
+  if (!groupsMenu.hidden && !groupsMenu.contains(e.target as Node) && e.target !== groupsBtn && !groupsBtn.contains(e.target as Node)) groupsMenu.hidden = true;
+});
 
 /** Show a tab in the focused pane. */
 function activate(d: Tab | null, like?: DocState | null) {
+  const g = d?.group ? groupById(d.group) : undefined;
+  if (g?.collapsed) g.collapsed = false;
   if (focused.tab !== d) focused.show(d, like);
   renderTabs();
   updateToolbar();
@@ -499,6 +945,7 @@ function closeTab(tab: Tab) {
       p.show(next);
     }
   }
+  if (tab.group) syncGroup(groupById(tab.group));
   renderTabs();
   updateToolbar();
   if (searchOpen()) runSearch();
@@ -507,18 +954,32 @@ function closeTab(tab: Tab) {
 const opening = new Set<string>();
 
 async function openPaths(paths: string[]) {
-  let alreadyOpen: DocInfo | null = null;
   const pdfs = paths.filter((p) => /\.pdf$/i.test(p));
   if (paths.length && !pdfs.length) toast('Only PDF files can be opened.', true);
-  // Open in parallel, but add tabs in the order the files were given.
-  const results = await Promise.all(
+  const alreadyOpen = pdfs.length === 1 && docs.some((d) => d.path.toLowerCase() === pdfs[0].toLowerCase());
+  const results = await loadDocs(pdfs);
+  let first: Tab | null = null;
+  for (const d of results) {
+    if (!d) continue;
+    let tab = tabFor(d);
+    if (!docs.includes(d)) docs.push(d);
+    if (!tab) tabs.push((tab = newTab(d)));
+    first ??= tab;
+  }
+  renderTabs();
+  updateToolbar();
+  if (first) activate(first);
+  if (alreadyOpen) toast('That file is already open. To view it in another tab too, right-click its tab → Duplicate tab (Ctrl+Shift+D).', false, 5000);
+}
+
+/** Opens files (in parallel), reusing ones already open; results in the order given. */
+function loadDocs(paths: string[]): Promise<(DocInfo | null)[]> {
+  const pdfs = paths.filter((p) => /\.pdf$/i.test(p));
+  return Promise.all(
     pdfs.map(async (path): Promise<DocInfo | null> => {
       const norm = path.toLowerCase();
       const existing = docs.find((d) => d.path.toLowerCase() === norm);
-      if (existing) {
-        alreadyOpen = existing;
-        return existing;
-      }
+      if (existing) return existing;
       if (opening.has(norm)) return null;
       opening.add(norm);
       try {
@@ -537,18 +998,6 @@ async function openPaths(paths: string[]) {
       }
     }),
   );
-  let first: Tab | null = null;
-  for (const d of results) {
-    if (!d) continue;
-    let tab = tabFor(d);
-    if (!docs.includes(d)) docs.push(d);
-    if (!tab) tabs.push((tab = newTab(d)));
-    first ??= tab;
-  }
-  renderTabs();
-  updateToolbar();
-  if (first) activate(first);
-  if (alreadyOpen && pdfs.length === 1) toast('That file is already open. To view it in another tab too, right-click its tab → Duplicate tab (Ctrl+Shift+D).', false, 5000);
 }
 
 async function openWithDialog() {
@@ -1120,6 +1569,7 @@ function replaceDoc(old: DocInfo, info: DocInfo) {
     }
   }
   api.closeDoc(old.id).catch(() => {});
+  for (const gid of new Set(mine.map((t) => t.group).filter(Boolean))) syncGroup(groupById(gid!));
   renderTabs();
   updateToolbar();
   renderProps();
