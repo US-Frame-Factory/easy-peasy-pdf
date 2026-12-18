@@ -4,10 +4,13 @@ import { open as openDialog, save as saveDialog } from '@tauri-apps/plugin-dialo
 import { api, DocInfo, Hit } from './api';
 import { formatRanges, parseRanges } from './ranges';
 import { getCurrentWindow } from '@tauri-apps/api/window';
+import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow';
+import { emit } from '@tauri-apps/api/event';
 import { initUpdates } from './updates';
 import { FontName, isKind, Kind, KIND_NAMES, Markups, marksOf, measureText, pendingCount, Tool } from './markup';
 import { AREA_FORMATS, AreaFormat, FORMATS, getScale, NumberFormat, parseLength, PRESETS, scaleLabel, setScale } from './measure';
 import { DocState, Mode, Viewer } from './viewer';
+import type { DocMarks, Markup, TextEditM } from './markup';
 import { feedbackConfigured, flushOutbox, OfflineError, sendFeatureRequest } from './feedback';
 import { initDisplay, paper, setPaper } from './display';
 import { initPrint, openPrint } from './print';
@@ -46,7 +49,8 @@ const tabsOf = (info: DocInfo) => tabs.filter((t) => t.info === info);
 
 const marks = new Markups({
   toast: (m, err) => toast(m, err),
-  changed: () => {
+  changed: (info) => {
+    broadcastMarks(info);
     renderTabs();
     updateToolbar();
   },
@@ -305,6 +309,7 @@ function updateToolbar() {
 // ---------- tabs ----------
 
 function renderTabs() {
+  publishPaths();
   const bar = $('tabs');
   bar.textContent = '';
   const cur = focused.tab;
@@ -368,13 +373,18 @@ function startTabDrag(e: PointerEvent, tab: HTMLElement, d: Tab) {
   let target = -1;
   tabDragged = false;
   const tabEls = () => [...bar.querySelectorAll<HTMLElement>('.tab')];
+  let last: PointerEvent = e;
   const move = (ev: PointerEvent) => {
+    last = ev;
+    if (dragging) ev.preventDefault();
+    if (dragging) document.body.classList.toggle('tab-detach', detaching(ev));
     if (!dragging) {
-      if (Math.abs(ev.clientX - x0) < 6) return;
+      if (Math.abs(ev.clientX - x0) < 6 && Math.abs(ev.clientY - e.clientY) < 6) return;
       dragging = true;
       tab.setPointerCapture(ev.pointerId);
       tab.classList.add('dragging');
       document.body.classList.add('tab-dragging');
+      window.getSelection()?.removeAllRanges();
     }
     tab.style.transform = `translateX(${ev.clientX - x0}px)`;
     // Insertion point: before the first tab whose middle is right of the pointer.
@@ -397,9 +407,15 @@ function startTabDrag(e: PointerEvent, tab: HTMLElement, d: Tab) {
     window.removeEventListener('pointerup', up);
     window.removeEventListener('pointercancel', up);
     document.body.classList.remove('tab-dragging');
+    document.body.classList.remove('tab-detach');
     if (!dragging) return;
     tabDragged = true;
     setTimeout(() => (tabDragged = false), 0);
+    if (detaching(last)) {
+      tab.style.transform = '';
+      void moveToWindow(d, last.screenX, last.screenY);
+      return;
+    }
     const from = tabs.indexOf(d);
     let to = target < 0 ? from : target;
     if (to > from) to--;
@@ -413,6 +429,13 @@ function startTabDrag(e: PointerEvent, tab: HTMLElement, d: Tab) {
   window.addEventListener('pointermove', move);
   window.addEventListener('pointerup', up);
   window.addEventListener('pointercancel', up);
+}
+
+/** Dragged well away from the tab bar (or out of the window): the tab goes to a window. */
+function detaching(ev: PointerEvent): boolean {
+  const r = $('tabs').getBoundingClientRect();
+  const out = ev.clientX < 0 || ev.clientY < 0 || ev.clientX > innerWidth || ev.clientY > innerHeight;
+  return out || ev.clientY > r.bottom + 70 || ev.clientY < r.top - 40;
 }
 
 /** Moves the active tab left (-1) or right (+1). */
@@ -480,6 +503,7 @@ function openTabMenu(tab: Tab, x: number, y: number) {
   if (tab.group) item('Remove from group', () => removeFromGroup(tab));
   menuSep(tabMenu);
   item('Duplicate tab (Ctrl+Shift+D)', () => duplicateTab(tab));
+  if (tabs.length > 1) item('Move to new window', () => void moveToWindow(tab, window.screenX + 60, window.screenY + 60, true));
   item('Close tab (Ctrl+W)', () => requestCloseTab(tab));
   const others = tabs.filter((t) => t !== tab);
   if (others.length) item('Close other tabs', () => void closeTabs(others));
@@ -710,7 +734,9 @@ async function openGroup(g: Group) {
     activate(open[0]);
     return;
   }
-  const loaded = await loadDocs(g.paths);
+  const elsewhere = await inOtherWindows(g.paths);
+  if (elsewhere.size) toast(`${[...elsewhere.keys()].map(fileName).join(', ')} ${elsewhere.size > 1 ? 'are' : 'is'} open in another window, so ${elsewhere.size > 1 ? 'they stay' : 'it stays'} there.`, true);
+  const loaded = await loadDocs(g.paths.filter((p) => !elsewhere.has(p)));
   const list: Tab[] = [];
   for (const d of loaded) {
     if (!d) continue;
@@ -917,6 +943,11 @@ function activate(d: Tab | null, like?: DocState | null) {
   const g = d?.group ? groupById(d.group) : undefined;
   if (g?.collapsed) g.collapsed = false;
   if (focused.tab !== d) focused.show(d, like);
+  const pg = d ? pendingPage.get(d.key) : undefined;
+  if (d && pg !== undefined) {
+    pendingPage.delete(d.key);
+    requestAnimationFrame(() => viewer().scrollToPage(pg));
+  }
   renderTabs();
   updateToolbar();
   if (searchOpen()) runSearch(true);
@@ -954,8 +985,16 @@ function closeTab(tab: Tab) {
 const opening = new Set<string>();
 
 async function openPaths(paths: string[]) {
-  const pdfs = paths.filter((p) => /\.pdf$/i.test(p));
+  let pdfs = paths.filter((p) => /\.pdf$/i.test(p));
   if (paths.length && !pdfs.length) toast('Only PDF files can be opened.', true);
+  // A file open in another window is shown there (a file lives in one window).
+  const elsewhere = await inOtherWindows(pdfs);
+  if (elsewhere.size) {
+    pdfs = pdfs.filter((p) => !elsewhere.has(p));
+    const [path, label] = [...elsewhere][0];
+    if (!pdfs.length) return void api.focusPath(label, path);
+    toast(`${fileName(path)}${elsewhere.size > 1 ? ` and ${elsewhere.size - 1} more` : ''} ${elsewhere.size > 1 ? 'are' : 'is'} open in another window.`, false, 4000);
+  }
   const alreadyOpen = pdfs.length === 1 && docs.some((d) => d.path.toLowerCase() === pdfs[0].toLowerCase());
   const results = await loadDocs(pdfs);
   let first: Tab | null = null;
@@ -1536,6 +1575,8 @@ async function saveDoc(d: DocInfo, opts: SaveOpts | boolean = {}): Promise<boole
     marks.clearSaved(d);
     replaceDoc(d, info);
     scheduleLabels(info);
+    // Other windows with this file reload it (their copies of the markups were just saved).
+    void emit('doc-saved', { from: thisWindow.label, path: d.path, written });
     toast(`Saved ${what} into ${info.name}`);
     return true;
   } catch (err) {
@@ -1590,7 +1631,8 @@ function askUnsaved(text: string): Promise<'save' | 'discard' | 'cancel'> {
 /** Closes a tab, asking about unsaved markups when it is the file's last tab. Resolves false if cancelled. */
 async function requestCloseTab(tab: Tab): Promise<boolean> {
   const d = tab.info;
-  const n = tabsOf(d).length === 1 ? unsavedCount(d) : 0;
+  // No question when another window still has the file (and its markups).
+  const n = tabsOf(d).length === 1 && !(await api.windowWithPath(d.path).catch(() => null)) ? unsavedCount(d) : 0;
   if (n) {
     const r = await askUnsaved(`${d.name} has ${n} unsaved markup${n === 1 ? '' : 's'}. Save them into the PDF?`);
     if (r === 'cancel') return false;
@@ -1607,7 +1649,8 @@ async function closeTabs(list: Tab[]) {
 
 getCurrentWindow()
   .onCloseRequested(async (e) => {
-    const dirty = docs.filter((d) => unsavedCount(d) > 0);
+    const dirty: DocInfo[] = [];
+    for (const d of docs) if (unsavedCount(d) > 0 && !(await api.windowWithPath(d.path).catch(() => null))) dirty.push(d);
     if (!dirty.length) return;
     e.preventDefault();
     const total = dirty.reduce((n, d) => n + unsavedCount(d), 0);
@@ -2102,6 +2145,187 @@ window.addEventListener('blur', () => {
 // Block the webview's own pinch/ctrl+wheel page zoom everywhere (the viewer handles it).
 window.addEventListener('wheel', (e) => e.ctrlKey && e.preventDefault(), { passive: false });
 
+// ---------- windows: drag a tab out into its own window ----------
+//
+// A tab dragged out takes the file's unsaved markups and undo with it. If the file is
+// open in several windows, every markup change is broadcast and applied in the others,
+// and a save reloads the file everywhere. Each window tells the backend which files it
+// has; opening (from Explorer or Open) a file another window has switches to that window.
+
+const thisWindow = getCurrentWebviewWindow();
+const isMainWindow = thisWindow.label === 'main';
+/** Page to show when a tab that came from another window is first activated. */
+const pendingPage = new Map<number, number>();
+let publishedPaths = '';
+
+function publishPaths() {
+  const paths = [...new Set(docs.map((d) => d.path))];
+  const key = paths.join('\n');
+  if (key === publishedPaths) return;
+  publishedPaths = key;
+  api.setWindowPaths(paths).catch(() => {});
+}
+
+/** Paths (of `paths`) that another window has open -> that window's label. */
+async function inOtherWindows(paths: string[]): Promise<Map<string, string>> {
+  const out = new Map<string, string>();
+  const mine = new Set(docs.map((d) => d.path.toLowerCase()));
+  await Promise.all(
+    paths
+      .filter((p) => !mine.has(p.toLowerCase()))
+      .map(async (p) => {
+        const label = await api.windowWithPath(p).catch(() => null);
+        if (label) out.set(p, label);
+      }),
+  );
+  return out;
+}
+
+interface Handoff {
+  files: {
+    path: string;
+    marks?: DocMarks;
+    tabs: { page: number; mode: Mode; zoom: number; fit: boolean; thumb: number; active: boolean }[];
+  }[];
+}
+
+/** Moves a tab to another window (the one under the screen point, else a new window
+ *  there), with the file's unsaved markups and undo. If the file stays open here too,
+ *  the windows keep each other up to date. */
+async function moveToWindow(tab: Tab, screenX: number, screenY: number, newWindow = false) {
+  marks.commitEdit();
+  marks.commitTextEdit();
+  marks.cancelDraft();
+  const info = tab.info;
+  const mine = [tab];
+  const h: Handoff = {
+    files: [
+      {
+        path: info.path,
+        marks: info.marks,
+        tabs: mine.map((t) => {
+          const p = panes.find((x) => x.tab === t);
+          const st = p?.views.get(t.key) ?? panes.map((x) => x.views.get(t.key)).find(Boolean);
+          return {
+            page: p ? p.viewer.currentPage() : 0,
+            mode: st?.mode ?? 'scroll',
+            zoom: st?.zoom ?? 1,
+            fit: st?.fit ?? true,
+            thumb: st?.thumb ?? 220,
+            active: t === tab,
+          };
+        }),
+      },
+    ],
+  };
+  const payload = JSON.stringify(h);
+  const dpr = window.devicePixelRatio || 1;
+  const [x, y] = [screenX * dpr, screenY * dpr];
+  try {
+    const target = newWindow ? null : await api.windowAt(x, y);
+    if (target) await api.sendTabs(target, payload);
+    else {
+      if (tabs.length === 1) {
+        toast('This is the only tab in this window. Drag it onto another window to move it there.');
+        return;
+      }
+      await api.tearOff(payload, x, y);
+    }
+  } catch (err) {
+    toast(`Could not move the tab to another window: ${err}`, true);
+    return;
+  }
+  // The other window has it now: close the tab here without asking about its markups.
+  if (tabsOf(info).length === 1) {
+    if (info.marks) info.marks = { markups: [], edits: [], undo: [], redo: [], dirty: false };
+    if (marks.selected?.info === info) marks.selected = null;
+  }
+  closeTab(tab);
+}
+
+// ----- keeping windows that have the same file in step -----
+
+let applyingRemote = false;
+
+/** Tells other windows about this file's markups (they apply them if they have the file). */
+function broadcastMarks(info: DocInfo) {
+  if (applyingRemote) return;
+  const mk = info.marks;
+  if (!mk) return;
+  void emit('marks-sync', { from: thisWindow.label, path: info.path, markups: mk.markups, edits: mk.edits, dirty: mk.dirty });
+}
+
+const docByPath = (path: string) => docs.find((d) => d.path.toLowerCase() === path.toLowerCase());
+
+thisWindow.listen<{ from: string; path: string; markups: Markup[]; edits: TextEditM[]; dirty: boolean }>('marks-sync', (e) => {
+  const m = e.payload;
+  if (m.from === thisWindow.label) return;
+  const d = docByPath(m.path);
+  if (!d) return;
+  applyingRemote = true;
+  try {
+    marks.applyRemote(d, m.markups, m.edits ?? [], m.dirty);
+  } finally {
+    applyingRemote = false;
+  }
+  renderTabs();
+  updateToolbar();
+}).catch(() => {});
+
+thisWindow.listen<{ from: string; path: string; written: string }>('doc-saved', async (e) => {
+  const m = e.payload;
+  if (m.from === thisWindow.label) return;
+  const d = docByPath(m.path);
+  // Saved into the same file: reload it here. (A copy saved elsewhere leaves this file as it was.)
+  if (!d || m.written.toLowerCase() !== m.path.toLowerCase()) return;
+  try {
+    const info = await api.openDoc(m.written);
+    info.labels = d.labels?.length === info.pages.length ? d.labels : new Array(info.pages.length).fill(null);
+    marks.clearSaved(d);
+    replaceDoc(d, info);
+    scheduleLabels(info);
+  } catch (err) {
+    toast(`Could not reload ${d.name} after it was saved in another window: ${err}`, true);
+  }
+}).catch(() => {});
+
+/** Tabs handed over by another window. */
+async function receiveTabs(h: Handoff) {
+  let first: Tab | null = null;
+  for (const f of h.files) {
+    const [d] = await loadDocs([f.path]);
+    if (!d) continue;
+    if (!docs.includes(d)) docs.push(d);
+    if (f.marks && (f.marks.markups.length || f.marks.edits?.length || f.marks.undo.length)) d.marks = f.marks;
+    for (const v of f.tabs) {
+      const t = newTab(d);
+      tabs.push(t);
+      const st = focused.stateFor(t);
+      Object.assign(st, { mode: v.mode, zoom: v.zoom, fit: v.fit, thumb: v.thumb });
+      pendingPage.set(t.key, v.page);
+      if (v.active || !first) first = v.active ? t : (first ?? t);
+    }
+  }
+  renderTabs();
+  updateToolbar();
+  if (first) activate(first);
+}
+
+thisWindow.listen<string>('receive-tabs', (e) => {
+  try {
+    void receiveTabs(JSON.parse(e.payload) as Handoff);
+  } catch {
+    /* ignore a malformed handoff */
+  }
+}).catch(() => {});
+
+// Another window was asked to open a file this one has: show it.
+thisWindow.listen<string>('focus-path', (e) => {
+  const d = docs.find((x) => x.path.toLowerCase() === e.payload.toLowerCase());
+  const t = d ? tabFor(d) : null;
+  if (t) activate(t);
+}).catch(() => {});
+
 // ---------- drag & drop, "open with", second instance ----------
 
 const overlay = $('drop-overlay');
@@ -2117,17 +2341,24 @@ getCurrentWebview()
   })
   .catch(() => {});
 
-listen<string[]>('open-files', (e) => openPaths(e.payload));
+thisWindow.listen<string[]>('open-files', (e) => openPaths(e.payload)).catch(() => {});
 
-initUpdates(toast);
+// Update checks, start-up files and the feedback outbox belong to the main window.
+if (isMainWindow) initUpdates(toast);
 renderProps();
 
 focused.el.classList.add('focused');
 focused.renderHead();
 updateToolbar();
-api.initialFiles().then((files) => {
-  if (files.length) openPaths(files);
-});
+if (isMainWindow) {
+  api.initialFiles().then((files) => {
+    if (files.length) openPaths(files);
+  });
+} else {
+  api.takeHandoff().then((p) => {
+    if (p) void receiveTabs(JSON.parse(p) as Handoff);
+  });
+}
 
 // ---------- request a feature ----------
 
@@ -2206,5 +2437,6 @@ featureSend.onclick = async (e) => {
 
 // Requests written while offline go out a little after start-up.
 setTimeout(() => {
+  if (!isMainWindow) return;
   flushOutbox().then((n) => n && toast(`Sent ${n} saved feature request${n === 1 ? '' : 's'}.`));
 }, 12000);

@@ -55,6 +55,14 @@ export const api = {
   sheetInfo: (doc: number) =>
     invoke<{ numbers: (string | null)[]; titles: (string | null)[]; labels: (string | null)[]; indexed: number; total: number }>('sheet_info', { doc }),
   crashAWorker: () => invoke<void>('crash_a_worker'),
+  // Windows (tabs dragged out into their own window)
+  setWindowPaths: (paths: string[]) => invoke<void>('set_window_paths', { paths }),
+  windowWithPath: (path: string) => invoke<string | null>('window_with_path', { path }),
+  focusPath: (label: string, path: string) => invoke<void>('focus_path', { label, path }),
+  windowAt: (x: number, y: number) => invoke<string | null>('window_at', { x, y }),
+  tearOff: (payload: string, x: number, y: number) => invoke<string>('tear_off', { payload, x, y }),
+  sendTabs: (label: string, payload: string) => invoke<void>('send_tabs', { label, payload }),
+  takeHandoff: () => invoke<string | null>('take_handoff'),
 };
 
 export interface TextEditReq {

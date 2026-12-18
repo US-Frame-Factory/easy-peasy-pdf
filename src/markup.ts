@@ -673,6 +673,22 @@ export class Markups {
     this.changed(info, m.page);
   }
 
+  /** Another window changed this file's markups: take its state (one undo step goes back). */
+  applyRemote(info: DocInfo, markups: Markup[], edits: TextEditM[], dirty: boolean) {
+    const mk = marksOf(info);
+    if (snap(mk.markups, mk.edits) === snap(markups, edits)) return;
+    this.cancelDraft();
+    mk.undo.push(snap(mk.markups, mk.edits));
+    if (mk.undo.length > 200) mk.undo.shift();
+    mk.redo = [];
+    mk.markups = markups;
+    mk.edits = edits;
+    mk.dirty = dirty;
+    if (this.selected?.info === info && !markups.some((m) => m.id === this.selected!.id)) this.selected = null;
+    this.refresh(info);
+    this.hooks.selectionChanged();
+  }
+
   /** After a successful save the markups are in the file itself. */
   clearSaved(info: DocInfo) {
     info.marks = { markups: [], edits: [], undo: [], redo: [], dirty: false };

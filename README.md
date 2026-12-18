@@ -72,6 +72,11 @@ Website and download: [quickfastpdf.com](https://www.quickfastpdf.com).
 - **Area** – click the corners of a room or region; click the first corner again, double-click or
   press Enter to close it (Backspace removes the last corner, Esc cancels). The shape is shaded and
   labelled with its area using the page scale: sq ft (whole or 0.1), sq in, sq yd, m² or acres.
+- **Several windows** – drag a tab down off the tab bar (or out of the window) to open it in its
+  own window, e.g. on a second monitor; drop it on another window to move it there. Right-click a
+  tab → Move to new window does the same. Its unsaved markups and undo history go with it. The same
+  file can be open in several windows (Duplicate tab, then drag the copy out): every markup change
+  shows up live in the other windows, and saving in one reloads the file in all of them.
 - **Tab groups** – like Chrome: right-click a tab → Add tab to new group (named after the file's
   folder, usually the job), then add the job's other sets (Arch, Structural, Specs…). Right-click
   the group's label to rename it, pick a colour, open more PDFs into it, ungroup or close it; click

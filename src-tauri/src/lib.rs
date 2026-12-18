@@ -7,6 +7,8 @@ pub mod sheets;
 pub mod textedit;
 pub mod worker;
 
+mod windows;
+
 use pool::{JobError, Pool, Prio};
 use protocol::Request;
 use serde::Serialize;
@@ -562,10 +564,12 @@ pub fn run() {
         .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
             // "Open with" while already running: open the files as tabs here.
             let files = pdf_args(&argv);
-            if !files.is_empty() {
-                let _ = app.emit("open-files", files);
-            }
-            if let Some(w) = app.get_webview_window("main") {
+            // Sent to one window (the focused one, else main); it hands files another
+            // window already has over to that window.
+            if let Some(w) = windows::target_window(app) {
+                if !files.is_empty() {
+                    let _ = app.emit_to(w.label(), "open-files", files);
+                }
                 let _ = w.unminimize();
                 let _ = w.set_focus();
             }
@@ -598,7 +602,15 @@ pub fn run() {
                 initial_files: Mutex::new(files.clone()),
                 pdfium,
             });
+            app.manage(windows::Windows::default());
             Ok(())
+        })
+        .on_window_event(|window, event| {
+            if let tauri::WindowEvent::Destroyed = event {
+                if let Some(w) = window.try_state::<windows::Windows>() {
+                    w.forget(window.label());
+                }
+            }
         })
         .invoke_handler(tauri::generate_handler![
             open_doc,
@@ -616,7 +628,14 @@ pub fn run() {
             render_region,
             copy_text,
             copy_image,
-            save_markups
+            save_markups,
+            windows::set_window_paths,
+            windows::window_with_path,
+            windows::focus_path,
+            windows::window_at,
+            windows::tear_off,
+            windows::send_tabs,
+            windows::take_handoff
         ])
         .run(tauri::generate_context!())
         .expect("error while running Quick Fast PDF");
