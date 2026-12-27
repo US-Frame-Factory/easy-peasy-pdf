@@ -55,12 +55,12 @@ const features = [
   <section class="hero">
     <div class="wrap hero-grid">
       <div>
-        <p class="eyebrow">Free · For construction professionals</p>
+        <p class="eyebrow">100% free · For construction professionals</p>
         <h1>The PDF viewer that keeps up with your plan sets.</h1>
         <p class="lede">
           {SITE.name} opens huge drawing sets in an instant and lets you move around them just as fast —
           jump to a sheet by number, flip through a grid of every sheet, mark up, measure and make light edits.
-          Nothing else in the way.
+          Nothing else in the way. And it’s all free: every feature, for everyone.
         </p>
         <div class="cta">
           <a class="btn" href={SITE.download} data-download>
@@ -110,7 +110,21 @@ const features = [
     </div>
   </section>
 
-  <section class="alt" aria-labelledby="tour-h">
+  <section class="alt free-band" aria-labelledby="free-h">
+    <div class="wrap">
+      <p class="eyebrow">Pricing</p>
+      <h2 id="free-h">Free. All of it.</h2>
+      <p class="muted narrow">There’s no paid version to upgrade to. What you download is the whole app, for one person or your whole team.</p>
+      <ul class="free">
+        <li><strong>Every feature included</strong><span>Markups, measuring, areas, text edits, combine, print, split screen and tab groups. No “Pro” tier.</span></li>
+        <li><strong>No trial, no time limit</strong><span>It doesn’t stop working after 30 days or nag you to buy.</span></li>
+        <li><strong>No account, no ads, no tracking</strong><span>Nothing to sign up for. Your files never leave your computer.</span></li>
+        <li><strong>Free updates</strong><span>New versions install themselves, at no cost.</span></li>
+      </ul>
+    </div>
+  </section>
+
+  <section aria-labelledby="tour-h">
     <div class="wrap">
       <h2 id="tour-h" class="visually-hidden">A look inside</h2>
       <div class="tour">
@@ -146,7 +160,7 @@ const features = [
     </div>
   </section>
 
-  <section id="download" aria-labelledby="download-h">
+  <section id="download" class="alt" aria-labelledby="download-h">
     <div class="wrap download">
       <h2 id="download-h">Download {SITE.name}</h2>
       <p class="muted">100% free, no account or sign-up. Windows 10 and 11 (64-bit), about 9 MB. Updates itself when a new version is out. </p>
@@ -202,6 +216,10 @@ const features = [
   .narrow { max-width: 40em; }
   .stats { list-style: none; padding: 0; margin: 28px 0 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; }
   .stats li { background: var(--bg); border: 1px solid var(--line); border-radius: 12px; padding: 20px; }
+  .free { list-style: none; padding: 0; margin: 28px 0 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 16px; }
+  .free li { background: var(--bg); border: 1px solid var(--line); border-radius: 12px; padding: 20px; }
+  .free strong { display: block; font-size: 19px; margin-bottom: 6px; }
+  .free span { color: var(--muted); font-size: 15px; }
   .stats strong { display: block; font-size: 34px; color: var(--blue); line-height: 1.1; }
   .stats span { color: var(--muted); font-size: 15px; }
   .features { list-style: none; padding: 0; margin: 32px 0 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 28px 32px; }
